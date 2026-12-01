@@ -204,6 +204,27 @@ class FinancialSummary {
   int get netWorth => money + assets + receivable - liabilities;
 }
 
+typedef CardInstallment = ({
+  int periods,
+  String firstDue,
+  int annualBasisPoints,
+});
+
+CardInstallment? cardInstallmentFromJson(Object? data) {
+  if (data is! Map<String, dynamic>) return null;
+  final periods = data['periods'];
+  final firstDue = data['firstDue'];
+  final annualBasisPoints = data['annualBasisPoints'];
+  if (periods is! int || firstDue is! String || annualBasisPoints is! int) {
+    return null;
+  }
+  return (
+    periods: periods,
+    firstDue: firstDue,
+    annualBasisPoints: annualBasisPoints,
+  );
+}
+
 const assetUnitScale = 100000000;
 
 int parseAssetUnits(String quantity) {

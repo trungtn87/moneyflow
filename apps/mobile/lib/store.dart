@@ -242,6 +242,7 @@ class MoneyStore extends GeneratedDatabase {
     String? date,
     String businessTime = '',
     int assetUnits = 0,
+    CardInstallment? cardPlan,
     String? id,
     String? occurrence,
     List<({String name, int amount})> splits = const [],
@@ -260,6 +261,7 @@ class MoneyStore extends GeneratedDatabase {
       date: date,
       businessTime: businessTime,
       assetUnits: assetUnits,
+      cardPlan: cardPlan,
       id: id,
       occurrence: occurrence,
       splits: splits,
@@ -315,6 +317,7 @@ class MoneyStore extends GeneratedDatabase {
     String? date,
     String businessTime = '',
     int assetUnits = 0,
+    CardInstallment? cardPlan,
     String? id,
     String? occurrence,
     List<({String name, int amount})> splits = const [],
@@ -358,6 +361,20 @@ class MoneyStore extends GeneratedDatabase {
       throw ArgumentError('Số lượng chỉ áp dụng cho mua hoặc bán tài sản.');
     }
     final src = await _account(source);
+    if (cardPlan != null &&
+        (type != Operation.expense ||
+            src.kind != AccountKind.card ||
+            cardPlan.periods < 2 ||
+            cardPlan.periods > 600 ||
+            cardPlan.annualBasisPoints < 0 ||
+            cardPlan.annualBasisPoints > 100000 ||
+            !validBusinessDate(cardPlan.firstDue) ||
+            cardPlan.firstDue.compareTo(date ?? businessDate(DateTime.now())) <
+                0)) {
+      throw ArgumentError(
+        'Kiểm tra số kỳ, lãi suất và ngày bắt đầu của khoản trả góp thẻ.',
+      );
+    }
     final book = src.bookId;
     final categoryKind = switch (type) {
       Operation.expense ||
@@ -434,6 +451,7 @@ class MoneyStore extends GeneratedDatabase {
       inputAmount: amount,
       businessTime: businessTime,
       assetUnits: assetUnits,
+      cardPlan: cardPlan,
       inputSplits: [
         for (final s in splits) {'name': s.name, 'amount': s.amount},
       ],
@@ -460,6 +478,7 @@ class MoneyStore extends GeneratedDatabase {
     bool fixed = false,
     int? inputAmount,
     int assetUnits = 0,
+    CardInstallment? cardPlan,
     String businessTime = '',
     List<DataRowMap> inputSplits = const [],
   }) async {
@@ -503,6 +522,12 @@ class MoneyStore extends GeneratedDatabase {
         'fee': fee?.amount ?? 0,
         'carryingValue': carryingValue,
         if (assetUnits != 0) 'assetUnits': assetUnits,
+        if (cardPlan != null)
+          'cardPlan': {
+            'periods': cardPlan.periods,
+            'firstDue': cardPlan.firstDue,
+            'annualBasisPoints': cardPlan.annualBasisPoints,
+          },
         if (businessTime.isNotEmpty) 'businessTime': businessTime,
       }),
     };
@@ -521,8 +546,7 @@ class MoneyStore extends GeneratedDatabase {
 
   Future<void> _insertTransaction(DataRowMap row, List<Posting> entries) async {
     final date = row['business_date'] as String;
-    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date) ||
-        DateTime.tryParse(date)?.toIso8601String().substring(0, 10) != date) {
+    if (!validBusinessDate(date)) {
       throw ArgumentError('Ngày ghi sổ không hợp lệ.');
     }
     await write(
@@ -610,6 +634,7 @@ class MoneyStore extends GeneratedDatabase {
         carryingValue: input['carryingValue'] as int?,
         businessTime: input['businessTime'] as String? ?? '',
         assetUnits: input['assetUnits'] as int? ?? 0,
+        cardPlan: cardInstallmentFromJson(input['cardPlan']),
       );
       final queued = (await rows(
         'SELECT payload FROM outbox WHERE entity=? AND entity_id=?',
@@ -734,6 +759,14 @@ class MoneyStore extends GeneratedDatabase {
     );
     return (changes.single['units'] as int, realized.single['gain'] as int);
   }
+
+  Future<List<DataRowMap>> cardPurchasesOnInstallment(String card) => rows(
+    r"""SELECT id,note,business_date,amount,input FROM transactions
+        WHERE source_id=? AND operation='expense' AND revision=1 AND reversal_of IS NULL
+          AND json_type(input,'$.cardPlan')='object'
+        ORDER BY business_date DESC,created_at DESC""",
+    [card],
+  );
 
   Future<(int, int)> debtActivity(String account, AccountKind type) async {
     final receives = type == AccountKind.receivable;
@@ -1281,6 +1314,10 @@ class MoneyStore extends GeneratedDatabase {
     await super.close();
   }
 }
+
+bool validBusinessDate(String date) =>
+    RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date) &&
+    DateTime.tryParse(date)?.toIso8601String().substring(0, 10) == date;
 
 const _txFields = [
   'id',

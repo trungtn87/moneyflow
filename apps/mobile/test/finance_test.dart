@@ -209,4 +209,34 @@ void main() {
       expect(FinancialSummary(await store.totals()).netWorth, 1000);
     },
   );
+  test('installment purchases retain one expense while card payments settle principal', () async {
+    final bank = await store.addAccount(
+      book,
+      'Ngân hàng',
+      AccountKind.bank,
+      initial: 2000,
+    );
+    final card = await store.addAccount(book, 'Thẻ', AccountKind.card);
+    const plan = (periods: 3, firstDue: '2026-02-28', annualBasisPoints: 1200);
+    await store.record(
+      Operation.expense,
+      1000,
+      card,
+      cardPlan: plan,
+      note: 'Mua hàng',
+      date: '2026-01-31',
+    );
+    for (final amount in [334, 333, 333]) {
+      await store.record(Operation.payCard, amount, bank, counterpart: card);
+    }
+    final records = await store.cardPurchasesOnInstallment(card);
+    expect(records, hasLength(1));
+    final input = jsonDecode(records.single['input'] as String);
+    expect(cardInstallmentFromJson(input['cardPlan']), plan);
+    final balances = FinancialSummary(await store.totals());
+    expect(
+      (balances.money, balances.cards, balances.expense, balances.netWorth),
+      (1000, 0, 1000, 1000),
+    );
+  });
 }

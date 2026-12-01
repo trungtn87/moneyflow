@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -412,4 +414,68 @@ class FundingFlow extends ConsumerWidget {
       ),
     ],
   );
+}
+
+class CardInstallmentList extends StatelessWidget {
+  const CardInstallmentList({
+    super.key,
+    required this.card,
+    required this.store,
+  });
+  final String card;
+  final MoneyStore store;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: store.cardPurchasesOnInstallment(card),
+    builder: (context, snapshot) {
+      final purchases = snapshot.data ?? [];
+      if (purchases.isEmpty) return const SizedBox.shrink();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionLabel('Các khoản trả góp thẻ'),
+          for (final purchase in purchases)
+            _CardInstallmentPurchase(purchase: purchase),
+        ],
+      );
+    },
+  );
+}
+
+class _CardInstallmentPurchase extends StatelessWidget {
+  const _CardInstallmentPurchase({required this.purchase});
+  final DataRowMap purchase;
+
+  @override
+  Widget build(BuildContext context) {
+    final input = jsonDecode(purchase['input'] as String) as DataRowMap;
+    final plan = cardInstallmentFromJson(input['cardPlan']);
+    if (plan == null) return const SizedBox.shrink();
+    final schedule = installmentPlan(
+      firstDue: plan.firstDue,
+      principal: purchase['amount'] as int,
+      periods: plan.periods,
+      basisPoints: plan.annualBasisPoints,
+      method: 'Dư nợ giảm dần',
+    );
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      title: Text(
+        (purchase['note'] as String).isEmpty
+            ? 'Mua ngày ${purchase['business_date']}'
+            : purchase['note'] as String,
+      ),
+      subtitle: Text('${plan.periods} kỳ · Từ ${plan.firstDue}'),
+      children: [
+        for (final entry in schedule)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(entry.date),
+            subtitle: const Text('Gốc và lãi dự kiến'),
+            trailing: AmountText(entry.principal + entry.interest),
+          ),
+      ],
+    );
+  }
 }

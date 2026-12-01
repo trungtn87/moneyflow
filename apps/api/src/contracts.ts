@@ -28,10 +28,19 @@ const postingDocument = z.strictObject({
 }).refine(document => {
   const sum = document.entries.reduce((total,line) => total + BigInt(line.debit) - BigInt(line.credit), 0n);
   try {
-    return sum === 0n && z.array(safeText(120)).max(40).safeParse(JSON.parse(document.tags)).success &&
-      z.object({amount:z.number().int().min(-100_000_000_000_000).max(100_000_000_000_000),
-        splits:z.array(z.object({name,amount:money.min(1)})).max(90),fee:money,
-        carryingValue:money.nullable()}).safeParse(JSON.parse(document.input)).success;
+    const input = z.strictObject({
+      amount:z.number().int().min(-100_000_000_000_000).max(100_000_000_000_000),
+      splits:z.array(z.object({name,amount:money.min(1)})).max(90),fee:money,
+      carryingValue:money.nullable(),assetUnits:money.min(1).optional(),
+      businessTime:z.string().regex(/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/).optional(),
+      cardPlan:z.strictObject({periods:z.number().int().min(2).max(600),firstDue:day,
+        annualBasisPoints:z.number().int().min(0).max(100000)}).optional(),
+    }).safeParse(JSON.parse(document.input));
+    return sum === 0n && input.success &&
+      z.array(safeText(120)).max(40).safeParse(JSON.parse(document.tags)).success &&
+      (input.data.assetUnits === undefined || ['buyAsset','sellAsset'].includes(document.operation)) &&
+      (!input.data.cardPlan || (document.operation === 'expense' &&
+        input.data.cardPlan.firstDue >= document.business_date));
   } catch {
     return false;
   }
