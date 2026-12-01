@@ -23,7 +23,11 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-35' 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+        with:
+          cmdline-tools-version: '14742923'
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - run: sdkmanager 'platforms;android-35' 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.1'
@@ -38,6 +42,8 @@ jobs:
           name: moneyflow-android-test-apk
           path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
 
   android-integration:
     runs-on: ubuntu-latest
@@ -48,7 +54,11 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-35' 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+        with:
+          cmdline-tools-version: '14742923'
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - run: sdkmanager 'platforms;android-35' 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.1'
@@ -110,9 +120,8 @@ jobs:
         with:
           fetch-depth: 0
       - run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --no-banner
-      - uses: actions/setup-go@v6
-        with:
-          go-version: '1.26'
-          cache: false
-      - run: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1
-      - run: osv-scanner scan source --lockfile apps/mobile/pubspec.lock
+      - run: |
+          curl -fsSLo "$RUNNER_TEMP/osv-scanner" https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
+          printf '%s  %s\n' 'fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8' "$RUNNER_TEMP/osv-scanner" | sha256sum -c
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          "$RUNNER_TEMP/osv-scanner" scan source --lockfile apps/mobile/pubspec.lock
