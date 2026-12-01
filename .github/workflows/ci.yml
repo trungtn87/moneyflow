@@ -72,6 +72,14 @@ jobs:
           packages: platform-tools
           log-accepted-android-sdk-licenses: false
       - run: sdkmanager 'platforms;android-35' 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Reclaim space from unused Android images and NDKs
+        shell: bash
+        run: |
+          sdkmanager --list_installed | awk '$1 ~ /^(ndk|system-images);/ && $1 != "ndk;28.2.13676358" && $1 != "system-images;android-36;aosp_atd;x86_64" { print $1 }' |
+            while IFS= read -r unused_sdk; do
+              sdkmanager --uninstall "$unused_sdk"
+            done
+          df -h "$HOME"
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.1'
@@ -89,15 +97,15 @@ jobs:
           api-level: 36
           arch: x86_64
           target: aosp_atd
-          cores: 4
+          cores: 2
           disk-size: 2048M
           emulator-options: -no-window -gpu swiftshader -feature -Vulkan -partition-size 2048 -no-snapshot -noaudio -no-boot-anim -no-metrics
           disable-animations: true
           # The emulator needs free space for its first boot before the native SDK is installed.
-          script: >-
-            adb shell svc wifi disable && adb shell svc data disable &&
-            sdkmanager 'ndk;28.2.13676358' 'cmake;3.22.1' &&
-            cd apps/mobile && flutter test integration_test/offline_entry_test.dart
+          script: |
+            adb shell svc wifi disable && adb shell svc data disable
+            sdkmanager 'ndk;28.2.13676358' 'cmake;3.22.1'
+            cd apps/mobile && timeout 18m flutter test --no-pub integration_test/offline_entry_test.dart || { code=$?; df -h "$HOME"; adb logcat -d -t 250 AndroidRuntime:E Flutter:D flutter:D '*:S'; exit "$code"; }
 
   api:
     runs-on: ubuntu-latest
