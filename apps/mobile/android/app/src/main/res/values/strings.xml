@@ -1,0 +1,5 @@
+<resources>
+    <string name="widget_label">MoneyFlow · Số dư</string>
+    <string name="widget_income">＋ Thu</string>
+    <string name="widget_expense">＋ Chi</string>
+</resources>

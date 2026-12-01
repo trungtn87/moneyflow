@@ -1,0 +1,16 @@
+{
+  "currency": "VND",
+  "opening": {"cash": 5000000, "bank": 15000000},
+  "operations": [
+    ["income", 10000000, "bank", null],
+    ["expense", 500000, "cash", null],
+    ["transfer", 2000000, "bank", "cash"],
+    ["borrow", 10000000, "bank", "payable"],
+    ["lend", 3000000, "bank", "receivable"],
+    ["repay", 2000000, "bank", "payable"],
+    ["borrowingInterest", 200000, "bank", null],
+    ["collect", 1000000, "bank", "receivable"],
+    ["lendingInterest", 100000, "bank", null]
+  ],
+  "expected": {"money": 35400000, "receivable": 2000000, "payable": 8000000, "netWorth": 29400000, "income": 10100000, "expense": 700000}
+}

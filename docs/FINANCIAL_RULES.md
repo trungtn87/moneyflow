@@ -20,3 +20,5 @@ Debit và Credit phải cân bằng trong từng nhóm bút toán VND. Tài sả
 | Định giá tăng | Tài sản | Vốn do định giá |
 
 Các khoản điều chỉnh ghi vào vốn với lý do bắt buộc. Lịch sử dùng UTC cho thời điểm ghi và ngày nghiệp vụ riêng cho báo cáo.
+
+Khi mua bằng thẻ, toàn bộ chi phí và dư nợ được ghi tại ngày mua. Lịch trả góp của giao dịch dự kiến gốc chia đều và lãi theo dư nợ giảm dần. Chênh lệch nguyên đồng được phân bổ vào các kỳ đầu. Khoản trả thẻ chỉ giảm tiền và nợ. Lãi hoặc phí thực tế được ghi là giao dịch chi khi phát sinh.

@@ -1,6 +1,6 @@
 # Kiến trúc
 
-Flutter dùng Riverpod quản lý trạng thái và GoRouter điều hướng. Drift quản lý kết nối SQLite, migration và transaction. Cloudflare Workers tiếp nhận REST qua Hono, truy cập Neon bằng kết nối dành riêng cho runtime. Client tạo UUID để có thể ghi dữ liệu khi mất mạng.
+Flutter dùng Riverpod quản lý trạng thái và GoRouter điều hướng. Drift quản lý kết nối SQLite, migration và transaction. Ứng dụng cá nhân ghi và đọc dữ liệu trong SQLite mã hóa trên thiết bị. File sao lưu mã hóa dùng để khôi phục hoặc chuyển dữ liệu sang máy mới.
 
 ## ADR 0001 · Sổ cái VND
 
@@ -9,3 +9,7 @@ VND được lưu bằng số nguyên đồng. Mỗi tài khoản sổ cái có 
 ## ADR 0002 · Hủy và chỉnh sửa
 
 Giao dịch gốc và các bút toán đã ghi được giữ lại. Ghi đảo tại ngày nghiệp vụ gốc, sau đó ghi bản thay thế với ngày nghiệp vụ do người dùng chọn. Một thay đổi hoàn tất trong một transaction SQLite.
+
+## ADR 0004 · Bản Android cá nhân
+
+Bản Android bỏ luồng đăng nhập và kết nối Worker. Mã API và migration được giữ để lưu lại giai đoạn thử nghiệm cloud. Schema SQLite và nhật ký hiện có tiếp tục được dùng cho file sao lưu để giữ khả năng mở dữ liệu từ bản trước.

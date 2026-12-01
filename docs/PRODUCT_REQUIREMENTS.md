@@ -1,6 +1,6 @@
 # Yêu cầu sản phẩm
 
-MoneyFlow phục vụ ghi chép tài chính cá nhân bằng tiếng Việt, mặc định VND và ngày nghiệp vụ tại Việt Nam. Người dùng có thể bắt đầu trên thiết bị, thiết lập sổ và nguồn tiền, rồi liên kết cloud sau.
+MoneyFlow phục vụ ghi chép tài chính cá nhân bằng tiếng Việt, mặc định VND và ngày nghiệp vụ tại Việt Nam. Người dùng mở app, tạo sổ và nguồn tiền rồi ghi chép trực tiếp trên thiết bị. Sao lưu và chuyển máy bằng file do người dùng lưu giữ.
 
 | Mã | Phân hệ |
 | --- | --- |

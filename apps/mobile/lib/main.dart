@@ -1,0 +1,2736 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:fl_chart/fl_chart.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'
+    hide GlobalMaterialLocalizations, GlobalCupertinoLocalizations;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+
+import 'device.dart';
+import 'dashboard_layout.dart';
+import 'finance.dart';
+import 'insights.dart';
+import 'planning.dart';
+import 'store.dart';
+
+final storeProvider = Provider<MoneyStore>((ref) {
+  final store = MoneyStore.onDevice();
+  ref.onDispose(() => unawaited(store.close()));
+  return store;
+});
+final refreshProvider = StreamProvider<int>((ref) {
+  // Each committed write must invalidate readers even when its payload is empty.
+  var revision = 0;
+  return ref.watch(storeProvider).changes.stream.map((_) => ++revision);
+});
+final activeBookProvider = NotifierProvider<SelectedBook, String?>(
+  SelectedBook.new,
+);
+final privacyProvider = NotifierProvider<Privacy, bool>(Privacy.new);
+final themeProvider = NotifierProvider<SelectedTheme, ThemeMode>(
+  SelectedTheme.new,
+);
+
+class SelectedBook extends Notifier<String?> {
+  @override
+  String? build() => null;
+  void select(String? id) => state = id;
+}
+
+class Privacy extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void toggle() => state = !state;
+}
+
+class SelectedTheme extends Notifier<ThemeMode> {
+  @override
+  ThemeMode build() => ThemeMode.system;
+  void select(ThemeMode mode) => state = mode;
+}
+
+final workspaceProvider = FutureProvider<Workspace>((ref) async {
+  final store = ref.watch(storeProvider);
+  ref.watch(refreshProvider);
+  final book = ref.watch(activeBookProvider);
+  return Workspace(
+    await store.books(),
+    await store.accounts(),
+    await store.totals(book: book),
+    await store.transactions(book: book),
+    await store.items('budget', book),
+    await store.items('recurring', book),
+    await store.items('account_details', book),
+  );
+});
+
+class Workspace {
+  const Workspace(
+    this.books,
+    this.accounts,
+    this.totals,
+    this.transactions,
+    this.budgets,
+    this.recurring,
+    this.details,
+  );
+  final List<DataRowMap> books,
+      accounts,
+      totals,
+      transactions,
+      budgets,
+      recurring,
+      details;
+}
+
+const green = Color(0xff16805d);
+const red = Color(0xffdc2626);
+final _currency = NumberFormat.decimalPattern('vi_VN');
+String money(int value) => '${_currency.format(value)} ₫';
+AccountKind kind(DataRowMap row) =>
+    AccountKind.values.byName(row['kind'] as String);
+String rowId(DataRowMap row) => row['id'] as String;
+String rowName(DataRowMap row) => row['name'] as String;
+String get today => businessDate(DateTime.now());
+String monthStart(String month) => '$month-01';
+String nextMonth(String month) {
+  final date = DateTime.parse(monthStart(month));
+  return DateTime(date.year, date.month + 1).toIso8601String().substring(0, 10);
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const ProviderScope(child: MoneyFlow()));
+}
+
+GoRouter newRouter() => GoRouter(
+  routes: [
+    ShellRoute(
+      builder: (context, state, child) =>
+          AppShell(path: state.uri.path, child: child),
+      routes: [
+        GoRoute(path: '/', builder: (_, _) => const Dashboard()),
+        GoRoute(path: '/accounts', builder: (_, _) => const AccountsPage()),
+        GoRoute(
+          path: '/debts',
+          builder: (_, _) => const AccountsPage(debts: true),
+        ),
+        GoRoute(path: '/reports', builder: (_, _) => const ReportsPage()),
+      ],
+    ),
+    GoRoute(
+      path: '/entry',
+      builder: (_, state) {
+        final type = state.uri.queryParameters['type'];
+        final operation = Operation.values
+            .where((value) => value.name == type)
+            .firstOrNull;
+        return EntryPage(
+          initialOperation: operation ?? Operation.expense,
+          initialSource: state.uri.queryParameters['source'],
+          initialCounterpart: state.uri.queryParameters['counterpart'],
+          draft: state.extra as DataRowMap?,
+        );
+      },
+    ),
+    GoRoute(path: '/settings', builder: (_, _) => const SettingsPage()),
+    GoRoute(
+      path: '/planning/:area',
+      builder: (_, state) => PlanningPage(area: state.pathParameters['area']!),
+    ),
+    GoRoute(path: '/history', builder: (_, _) => const HistoryPage()),
+  ],
+);
+
+class MoneyFlow extends ConsumerStatefulWidget {
+  const MoneyFlow({super.key, this.deviceSecurity = true, this.fontFamily});
+  final bool deviceSecurity;
+  final String? fontFamily;
+  @override
+  ConsumerState<MoneyFlow> createState() => _MoneyFlowState();
+}
+
+class _MoneyFlowState extends ConsumerState<MoneyFlow> {
+  late final GoRouter router = newRouter();
+
+  @override
+  void dispose() {
+    router.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ThemeData theme(Brightness brightness) {
+      final dark = brightness == Brightness.dark;
+      final scheme = ColorScheme.fromSeed(
+        seedColor: green,
+        brightness: brightness,
+      );
+      return ThemeData(
+        fontFamily: widget.fontFamily,
+        colorScheme: dark ? scheme : scheme.copyWith(primary: green),
+        scaffoldBackgroundColor: dark
+            ? const Color(0xff101c18)
+            : const Color(0xfff5f7f3),
+        appBarTheme: AppBarTheme(
+          backgroundColor: dark
+              ? const Color(0xff101c18)
+              : const Color(0xfff5f7f3),
+          centerTitle: false,
+          scrolledUnderElevation: 0,
+          titleTextStyle: TextStyle(
+            fontFamily: widget.fontFamily,
+            color: scheme.onSurface,
+            fontSize: 21,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: scheme.surface,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+        ),
+      );
+    }
+
+    return MaterialApp.router(
+      title: 'MoneyFlow',
+      debugShowCheckedModeBanner: false,
+      routerConfig: router,
+      locale: const Locale('vi'),
+      supportedLocales: const [Locale('vi'), Locale('en')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      theme: theme(Brightness.light),
+      darkTheme: theme(Brightness.dark),
+      themeMode: ref.watch(themeProvider),
+      builder: widget.deviceSecurity
+          ? (context, child) => DeviceGate(
+              onQuickEntry: (operation) =>
+                  router.push('/entry?type=${operation.name}'),
+              child: child!,
+            )
+          : null,
+    );
+  }
+}
+
+class AmountText extends ConsumerWidget {
+  const AmountText(this.amount, {super.key, this.style});
+  final int amount;
+  final TextStyle? style;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Text(
+    ref.watch(privacyProvider) ? '••••••' : money(amount),
+    style: style,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+  );
+}
+
+class AppShell extends ConsumerWidget {
+  const AppShell({super.key, required this.path, required this.child});
+  final String path;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    const routes = ['/', '/accounts', '/entry', '/debts', '/reports'];
+    final selection = routes.indexOf(path);
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(switch (path) {
+          '/accounts' => 'Nguồn tiền',
+          '/debts' => 'Công nợ',
+          '/reports' => 'Báo cáo',
+          _ => 'MoneyFlow',
+        }),
+        actions: [
+          IconButton(
+            tooltip: 'Ẩn hoặc hiện số tiền',
+            onPressed: ref.read(privacyProvider.notifier).toggle,
+            icon: Icon(
+              ref.watch(privacyProvider)
+                  ? Icons.visibility_off_outlined
+                  : Icons.visibility_outlined,
+            ),
+          ),
+          IconButton(
+            tooltip: 'Cài đặt',
+            onPressed: () => context.push('/settings'),
+            icon: const Icon(Icons.tune_rounded),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: child,
+      bottomNavigationBar: NavigationBar(
+        height: 73,
+        selectedIndex: selection < 0 ? 0 : selection,
+        indicatorColor: scheme.primary.withValues(alpha: 0.13),
+        onDestinationSelected: (index) {
+          if (index == 2) {
+            context.push(routes[index]);
+          } else {
+            context.go(routes[index]);
+          }
+        },
+        destinations: [
+          const NavigationDestination(
+            icon: Icon(Icons.space_dashboard_outlined),
+            label: 'Tổng quan',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.account_balance_wallet_outlined),
+            label: 'Nguồn tiền',
+          ),
+          NavigationDestination(
+            icon: Container(
+              width: 50,
+              height: 36,
+              decoration: BoxDecoration(
+                color: scheme.primary,
+                borderRadius: BorderRadius.circular(15),
+              ),
+              child: Icon(Icons.add_rounded, color: scheme.onPrimary, size: 27),
+            ),
+            label: 'Ghi chép',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.handshake_outlined),
+            label: 'Công nợ',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.bar_chart_rounded),
+            label: 'Báo cáo',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class WorkspaceView extends ConsumerWidget {
+  const WorkspaceView({super.key, required this.builder});
+  final Widget Function(BuildContext, Workspace) builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ref
+      .watch(workspaceProvider)
+      .when(
+        skipLoadingOnReload: true,
+        data: (workspace) => builder(context, workspace),
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (_, _) => Center(
+          child: OutlinedButton.icon(
+            onPressed: () => ref.invalidate(workspaceProvider),
+            icon: const Icon(Icons.refresh),
+            label: const Text('Tải lại dữ liệu'),
+          ),
+        ),
+      );
+}
+
+class Panel extends StatelessWidget {
+  const Panel({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(18),
+  });
+  final Widget child;
+  final EdgeInsets padding;
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(21),
+        side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.5)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        width: double.infinity,
+        child: Padding(padding: padding, child: child),
+      ),
+    );
+  }
+}
+
+class SectionLabel extends StatelessWidget {
+  const SectionLabel(this.label, {super.key, this.action});
+  final String label;
+  final Widget? action;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 22, bottom: 11),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w800),
+          ),
+        ),
+        ?action,
+      ],
+    ),
+  );
+}
+
+class BookFilter extends ConsumerWidget {
+  const BookFilter(this.books, {super.key});
+  final List<DataRowMap> books;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(activeBookProvider);
+    return PopupMenuButton<String>(
+      tooltip: 'Chọn sổ tài chính',
+      onSelected: (value) => ref
+          .read(activeBookProvider.notifier)
+          .select(value == 'all' ? null : value),
+      itemBuilder: (_) => [
+        const PopupMenuItem(value: 'all', child: Text('Tất cả sổ')),
+        for (final book in books)
+          PopupMenuItem(value: rowId(book), child: Text(rowName(book))),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.menu_book_outlined, size: 17),
+            const SizedBox(width: 7),
+            Flexible(
+              child: Text(
+                books
+                        .where((b) => rowId(b) == current)
+                        .map(rowName)
+                        .firstOrNull ??
+                    'Tất cả sổ',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const Icon(Icons.expand_more, size: 19),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<String?> textDialog(
+  BuildContext context,
+  String title,
+  String label,
+) async {
+  var value = '';
+  return showDialog<String>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: Text(title),
+      content: TextField(
+        autofocus: true,
+        decoration: InputDecoration(labelText: label),
+        textCapitalization: TextCapitalization.sentences,
+        maxLength: 90,
+        onChanged: (text) => value = text.trim(),
+        onSubmitted: (_) {
+          if (value.isNotEmpty) Navigator.pop(dialog, value);
+        },
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (value.isNotEmpty) Navigator.pop(dialog, value);
+          },
+          child: const Text('Lưu'),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<void> createBook(BuildContext context, WidgetRef ref) async {
+  final store = ref.read(storeProvider);
+  var name = '';
+  final selected = await showDialog<String>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: const Text('Tạo sổ tài chính'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final type in ['Cá nhân', 'Gia đình', 'Kinh doanh'])
+                ActionChip(
+                  label: Text(type),
+                  onPressed: () => Navigator.pop(dialog, type),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Tên sổ tùy chỉnh'),
+            maxLength: 120,
+            onChanged: (text) => name = text.trim(),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (name.isNotEmpty) Navigator.pop(dialog, name);
+          },
+          child: const Text('Lưu'),
+        ),
+      ],
+    ),
+  );
+  if (selected != null) await store.addBook(selected);
+}
+
+class Dashboard extends ConsumerStatefulWidget {
+  const Dashboard({super.key});
+  @override
+  ConsumerState<Dashboard> createState() => _DashboardState();
+}
+
+class _DashboardState extends ConsumerState<Dashboard> {
+  String period = today.substring(0, 7);
+  @override
+  Widget build(BuildContext context) => WorkspaceView(
+    builder: (context, workspace) {
+      if (workspace.books.isEmpty) {
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 26),
+          children: [
+            Panel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Tạo sổ để bắt đầu ghi chép.'),
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: () => createBook(context, ref),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Tạo sổ tài chính'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      }
+      final book = ref.watch(activeBookProvider);
+      final store = ref.watch(storeProvider);
+      final summary = FinancialSummary(workspace.totals);
+      final accounts = workspace.accounts
+          .where(
+            (a) =>
+                (book == null || a['book_id'] == book) &&
+                kind(a).isFunding &&
+                a['archived'] == 0,
+          )
+          .toList();
+      final actions = [
+        (Icons.pie_chart_outline, 'Ngân sách', 'budget'),
+        (Icons.savings_outlined, 'Tiết kiệm', 'saving'),
+        (Icons.diamond_outlined, 'Tài sản', 'asset'),
+        (Icons.calendar_month_outlined, 'Lịch', 'recurring'),
+      ];
+      final blocks = <String, List<Widget>>{
+        'net': [_NetWorth(summary: summary), const SizedBox(height: 12)],
+        'balances': [
+          Panel(
+            child: Column(
+              children: [
+                _BalanceLine('Tổng tiền đang có', summary.money),
+                _BalanceLine('Tổng tài sản khác', summary.assets),
+                _BalanceLine('Tổng khoản phải thu', summary.receivable),
+                _BalanceLine('Tổng khoản phải trả', summary.liabilities),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        'flow': [
+          FutureBuilder(
+            future: store.totals(
+              book: book,
+              from: monthStart(period),
+              until: nextMonth(period),
+            ),
+            builder: (context, snap) {
+              final current = FinancialSummary(snap.data ?? []);
+              return Row(
+                children: [
+                  Expanded(
+                    child: _Metric(
+                      title: 'Thu nhập',
+                      amount: current.income,
+                      icon: Icons.south_west_rounded,
+                      color: green,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _Metric(
+                      title: 'Chi tiêu',
+                      amount: current.expense,
+                      icon: Icons.north_east_rounded,
+                      color: red,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 12),
+        ],
+        'planning': [
+          Row(
+            children: [
+              for (final (icon, label, route) in actions)
+                Expanded(
+                  child: TextButton(
+                    onPressed: () => context.push('/planning/$route'),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 10,
+                        horizontal: 1,
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        Icon(icon, size: 23),
+                        const SizedBox(height: 6),
+                        Text(label, style: const TextStyle(fontSize: 11)),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+        'accounts': [
+          SectionLabel(
+            'Nguồn tiền',
+            action: TextButton(
+              onPressed: () => context.go('/accounts'),
+              child: const Text('Xem tất cả'),
+            ),
+          ),
+          if (accounts.isEmpty)
+            Panel(
+              child: TextButton.icon(
+                onPressed: () => context.go('/accounts'),
+                icon: const Icon(Icons.add),
+                label: const Text('Thêm nguồn tiền'),
+              ),
+            )
+          else
+            Panel(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Column(
+                children: [
+                  for (final account in accounts.take(4)) AccountTile(account),
+                ],
+              ),
+            ),
+        ],
+        'expense': [
+          const SectionLabel('Cơ cấu chi tiêu'),
+          ExpenseChart(book: book, period: period),
+        ],
+        'budget': [
+          const SectionLabel('Tiến độ ngân sách'),
+          BudgetList(items: workspace.budgets, period: period),
+        ],
+        'due': [
+          SectionLabel(
+            'Sắp đến hạn',
+            action: TextButton(
+              onPressed: () => context.push('/planning/recurring'),
+              child: const Text('Xem lịch'),
+            ),
+          ),
+          DueList(
+            items: [
+              ...workspace.recurring,
+              ...outstandingDueDetails(workspace.accounts, workspace.details),
+            ],
+          ),
+        ],
+        'recent': [
+          SectionLabel(
+            'Giao dịch gần đây',
+            action: TextButton(
+              onPressed: () => context.push('/history'),
+              child: const Text('Xem tất cả'),
+            ),
+          ),
+          if (workspace.transactions
+              .where((t) => t['operation'] != 'opening')
+              .isEmpty)
+            const Panel(child: Text('Chưa có giao dịch trong sổ.'))
+          else
+            Panel(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Column(
+                children: [
+                  for (final tx
+                      in workspace.transactions
+                          .where((t) => t['operation'] != 'opening')
+                          .take(5))
+                    TransactionTile(tx),
+                ],
+              ),
+            ),
+        ],
+      };
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 26),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: BookFilter(workspace.books),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () async {
+                  final date = await showDatePicker(
+                    context: context,
+                    initialDate: DateTime.parse(monthStart(period)),
+                    firstDate: DateTime(2000),
+                    lastDate: DateTime(2099),
+                    helpText: 'Chọn kỳ báo cáo',
+                  );
+                  if (date != null && mounted) {
+                    setState(
+                      () => period = date.toIso8601String().substring(0, 7),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.calendar_today_outlined, size: 15),
+                label: Text('${period.substring(5)}/${period.substring(0, 4)}'),
+              ),
+            ],
+          ),
+          for (final (id, visible)
+              in ref.watch(dashboardLayoutProvider).value ??
+                  defaultDashboardLayout)
+            if (visible) ...blocks[id]!,
+        ],
+      );
+    },
+  );
+}
+
+class _NetWorth extends StatelessWidget {
+  const _NetWorth({required this.summary});
+  final FinancialSummary summary;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(22, 23, 22, 24),
+    decoration: BoxDecoration(
+      color: const Color(0xff172c27),
+      borderRadius: BorderRadius.circular(24),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Tổng tài sản ròng',
+                style: TextStyle(
+                  color: Color(0xffb8d7c8),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              AmountText(
+                summary.netWorth,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 34,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            color: Color(0xff29443a),
+            shape: BoxShape.circle,
+          ),
+          child: Padding(
+            padding: EdgeInsets.all(12),
+            child: Icon(
+              Icons.account_balance_wallet_outlined,
+              color: Color(0xffb8ead2),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _BalanceLine extends StatelessWidget {
+  const _BalanceLine(this.text, this.amount);
+  final String text;
+  final int amount;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    child: Row(
+      children: [
+        Expanded(child: Text(text)),
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: AmountText(
+              amount,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _Metric extends StatelessWidget {
+  const _Metric({
+    required this.title,
+    required this.amount,
+    required this.icon,
+    required this.color,
+  });
+  final String title;
+  final int amount;
+  final IconData icon;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Panel(
+    padding: const EdgeInsets.all(13),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(5),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 16, color: color),
+            ),
+            const SizedBox(width: 6),
+            Expanded(child: Text(title, style: const TextStyle(fontSize: 12))),
+          ],
+        ),
+        const SizedBox(height: 8),
+        AmountText(
+          amount,
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        ),
+      ],
+    ),
+  );
+}
+
+IconData kindIcon(AccountKind type) => switch (type) {
+  AccountKind.cash => Icons.payments_outlined,
+  AccountKind.bank => Icons.account_balance_outlined,
+  AccountKind.card => Icons.credit_card_outlined,
+  AccountKind.savings => Icons.savings_outlined,
+  AccountKind.investment => Icons.show_chart_rounded,
+  AccountKind.receivable => Icons.call_received_rounded,
+  AccountKind.payable => Icons.call_made_rounded,
+  AccountKind.asset => Icons.diamond_outlined,
+  _ => Icons.account_balance_wallet_outlined,
+};
+
+class AccountTile extends StatelessWidget {
+  const AccountTile(this.account, {super.key, this.onTap});
+  final DataRowMap account;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) {
+    final type = kind(account);
+    final balance = (account['balance'] as int) * (type.isCredit ? -1 : 1);
+    final tint = Color(
+      int.tryParse(
+            (account['color'] as String).replaceFirst('#', 'ff'),
+            radix: 16,
+          ) ??
+          green.toARGB32(),
+    );
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 5),
+      onTap: onTap,
+      leading: CircleAvatar(
+        backgroundColor: tint.withValues(alpha: 0.13),
+        child: Icon(kindIcon(type), color: tint, size: 21),
+      ),
+      title: Text(
+        rowName(account),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        account['archived'] == 1
+            ? 'Đã lưu trữ'
+            : '${type.label} · ${account['book_name']}',
+      ),
+      trailing: AmountText(
+        balance,
+        style: TextStyle(
+          fontWeight: FontWeight.w700,
+          color: balance < 0 ? red : null,
+        ),
+      ),
+    );
+  }
+}
+
+class AccountsPage extends ConsumerWidget {
+  const AccountsPage({super.key, this.debts = false});
+  final bool debts;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => WorkspaceView(
+    builder: (context, workspace) {
+      final book = ref.watch(activeBookProvider);
+      final accounts = workspace.accounts
+          .where(
+            (a) =>
+                (book == null || a['book_id'] == book) &&
+                (debts
+                    ? [
+                        AccountKind.receivable,
+                        AccountKind.payable,
+                        AccountKind.card,
+                      ].contains(kind(a))
+                    : kind(a).isFunding),
+          )
+          .toList();
+      final groups = debts
+          ? [
+              (AccountKind.payable, 'Tôi đang nợ'),
+              (AccountKind.receivable, 'Người khác đang nợ tôi'),
+              (AccountKind.card, 'Thẻ tín dụng'),
+            ]
+          : <(AccountKind?, String)>[(null, 'Danh sách nguồn tiền')];
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 25),
+        children: [
+          OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            spacing: 8,
+            overflowAlignment: OverflowBarAlignment.start,
+            children: [
+              BookFilter(workspace.books),
+              FilledButton.icon(
+                onPressed: () => workspace.books.isEmpty
+                    ? createBook(context, ref)
+                    : editAccountDialog(context, ref, workspace, debts: debts),
+                icon: const Icon(Icons.add),
+                label: Text(
+                  workspace.books.isEmpty
+                      ? 'Tạo sổ'
+                      : (debts ? 'Thêm công nợ' : 'Thêm nguồn tiền'),
+                ),
+              ),
+            ],
+          ),
+          for (final (type, label) in groups) ...[
+            SectionLabel(label),
+            Panel(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Column(
+                children: [
+                  for (final account in accounts.where(
+                    (a) => type == null || kind(a) == type,
+                  ))
+                    AccountTile(
+                      account,
+                      onTap: () =>
+                          showAccount(context, ref, workspace, account),
+                    ),
+                  if (!accounts.any((a) => type == null || kind(a) == type))
+                    const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Text('Chưa có mục nào.'),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      );
+    },
+  );
+}
+
+Future<void> editAccountDialog(
+  BuildContext context,
+  WidgetRef ref,
+  Workspace workspace, {
+  bool debts = false,
+  bool assets = false,
+  DataRowMap? existing,
+}) async {
+  final store = ref.read(storeProvider);
+  final requested = ref.read(activeBookProvider);
+  if (workspace.books.isEmpty) return createBook(context, ref);
+  final choices = AccountKind.values
+      .where(
+        (type) => assets
+            ? type == AccountKind.asset
+            : debts
+            ? [
+                AccountKind.payable,
+                AccountKind.receivable,
+                AccountKind.card,
+              ].contains(type)
+            : type.isFunding,
+      )
+      .toList();
+  var book =
+      existing?['book_id'] as String? ??
+      requested ??
+      rowId(workspace.books.first);
+  var type = existing == null ? choices.first : kind(existing);
+  var name = existing?['name'] as String? ?? '';
+  var color = existing?['color'] as String? ?? '#16805D';
+  var archived = existing?['archived'] == 1;
+  var position = existing?['position'] as int? ?? 0;
+  var initial = 0;
+  var stateError = '';
+  var saving = false;
+  final prior =
+      workspace.details.where((d) => d['id'] == existing?['id']).firstOrNull ??
+      {};
+  var due = prior['due'] as String? ?? '';
+  var note = prior['note'] as String? ?? '';
+  var limit = prior['limit'] as int? ?? 0;
+  var cardStatement = prior['statement_day'] as int? ?? 1;
+  var minimum = prior['minimum'] as int? ?? 0;
+  var statementBalance = prior['statement_balance'] as int? ?? 0;
+  var interest = prior['interest_bp'] as int? ?? 0;
+  var installment = prior['installments'] as int? ?? 0;
+  var method = prior['method'] as String? ?? 'Dư nợ giảm dần';
+  var assetType = prior['asset_type'] as String? ?? 'Vàng';
+  var quantity = prior['quantity'] as String? ?? '';
+  await showDialog<void>(
+    context: context,
+    builder: (dialog) => StatefulBuilder(
+      builder: (context, set) => AlertDialog(
+        title: Text(
+          existing == null
+              ? (assets
+                    ? 'Thêm tài sản'
+                    : debts
+                    ? 'Thêm công nợ'
+                    : 'Thêm nguồn tiền')
+              : 'Chỉnh sửa',
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (existing == null && workspace.books.length > 1)
+                SelectField<String>(
+                  label: 'Sổ tài chính',
+                  value: book,
+                  options: [
+                    for (final b in workspace.books) (rowId(b), rowName(b)),
+                  ],
+                  onChanged: (v) => set(() => book = v!),
+                ),
+              if (existing == null && choices.length > 1)
+                SelectField<AccountKind>(
+                  label: 'Loại',
+                  value: type,
+                  options: [for (final t in choices) (t, t.label)],
+                  onChanged: (v) => set(() => type = v!),
+                ),
+              PaddedField(
+                label: debts ? 'Tên người vay hoặc chủ nợ' : 'Tên',
+                initial: name,
+                onChanged: (v) => name = v.trim(),
+              ),
+              if (existing == null)
+                PaddedField(
+                  label: 'Số dư đầu kỳ (₫)',
+                  numeric: true,
+                  onChanged: (v) => initial = int.tryParse(v) ?? 0,
+                ),
+              if (type == AccountKind.asset) ...[
+                SelectField<String>(
+                  label: 'Loại tài sản',
+                  value: assetType,
+                  options: [
+                    for (final item in [
+                      'Vàng',
+                      'Ngoại tệ',
+                      'Xe',
+                      'Bất động sản',
+                      'Chứng khoán',
+                      'Crypto',
+                      'Khác',
+                    ])
+                      (item, item),
+                  ],
+                  onChanged: (v) => set(() => assetType = v!),
+                ),
+                PaddedField(
+                  label: 'Số lượng ban đầu',
+                  initial: quantity,
+                  onChanged: (v) => quantity = v.trim(),
+                ),
+              ],
+              if (debts || type == AccountKind.card) ...[
+                PaddedField(
+                  label: 'Ngày đến hạn (yyyy-MM-dd)',
+                  initial: due,
+                  onChanged: (v) => due = v.trim(),
+                ),
+                PaddedField(
+                  label: 'Lãi suất năm (điểm cơ bản)',
+                  initial: '$interest',
+                  numeric: true,
+                  onChanged: (v) => interest = int.tryParse(v) ?? 0,
+                ),
+                SelectField<String>(
+                  label: 'Phương pháp tính lãi',
+                  value: method,
+                  options: const [
+                    ('Dư nợ giảm dần', 'Dư nợ giảm dần'),
+                    ('Dư nợ ban đầu', 'Dư nợ ban đầu'),
+                    ('Không tính lãi', 'Không tính lãi'),
+                  ],
+                  onChanged: (v) => set(() => method = v!),
+                ),
+                PaddedField(
+                  label: 'Số kỳ trả góp',
+                  initial: '$installment',
+                  numeric: true,
+                  onChanged: (v) => installment = int.tryParse(v) ?? 0,
+                ),
+                if (type == AccountKind.card) ...[
+                  PaddedField(
+                    label: 'Hạn mức (₫)',
+                    initial: '$limit',
+                    numeric: true,
+                    onChanged: (v) => limit = int.tryParse(v) ?? 0,
+                  ),
+                  PaddedField(
+                    label: 'Ngày sao kê (1–31)',
+                    initial: '$cardStatement',
+                    numeric: true,
+                    onChanged: (v) => cardStatement = int.tryParse(v) ?? 0,
+                  ),
+                  PaddedField(
+                    label: 'Dư nợ sao kê (₫)',
+                    initial: '$statementBalance',
+                    numeric: true,
+                    onChanged: (v) => statementBalance = int.tryParse(v) ?? 0,
+                  ),
+                  PaddedField(
+                    label: 'Thanh toán tối thiểu (₫)',
+                    initial: '$minimum',
+                    numeric: true,
+                    onChanged: (v) => minimum = int.tryParse(v) ?? 0,
+                  ),
+                ],
+              ],
+              if (assets || debts || type == AccountKind.card)
+                PaddedField(
+                  label: 'Ghi chú',
+                  initial: note,
+                  onChanged: (v) => note = v.trim(),
+                ),
+              if (!debts)
+                SelectField<String>(
+                  label: 'Màu',
+                  value: color,
+                  options: const [
+                    ('#16805D', 'Xanh lá'),
+                    ('#2563EB', 'Xanh dương'),
+                    ('#DC2626', 'Đỏ'),
+                    ('#7C3AED', 'Tím'),
+                    ('#A16207', 'Nâu'),
+                  ],
+                  onChanged: (v) => set(() => color = v!),
+                ),
+              if (existing != null) ...[
+                PaddedField(
+                  label: 'Thứ tự',
+                  initial: '$position',
+                  numeric: true,
+                  onChanged: (v) => position = int.tryParse(v) ?? 0,
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Lưu trữ'),
+                  value: archived,
+                  onChanged: (v) => set(() => archived = v),
+                ),
+              ],
+              if (stateError.isNotEmpty)
+                Text(stateError, style: const TextStyle(color: red)),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: saving ? null : () => Navigator.pop(dialog),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: saving
+                ? null
+                : () async {
+                    if (name.isEmpty ||
+                        initial.abs() > maxPosting ||
+                        interest < 0 ||
+                        installment < 0 ||
+                        installment > 600 ||
+                        cardStatement < 1 ||
+                        cardStatement > 31 ||
+                        (due.isNotEmpty && !validDate(due))) {
+                      set(
+                        () => stateError =
+                            'Kiểm tra tên, ngày và các giá trị đã nhập.',
+                      );
+                      return;
+                    }
+                    set(() => saving = true);
+                    try {
+                      if (type == AccountKind.asset) {
+                        parseAssetUnits(quantity);
+                      }
+                      final details = <String, dynamic>{
+                        if (assets || debts || type == AccountKind.card) ...{
+                          'name': name,
+                          'due': due,
+                          'note': note,
+                          'limit': limit,
+                          'statement_day': cardStatement,
+                          'minimum': minimum,
+                          'statement_balance': statementBalance,
+                          'interest_bp': interest,
+                          'installments': installment,
+                          'method': method,
+                          'asset_type': assetType,
+                          'quantity': quantity,
+                        },
+                      };
+                      if (existing == null) {
+                        await store.addAccount(
+                          book,
+                          name,
+                          type,
+                          initial: initial,
+                          color: color,
+                          details: details,
+                        );
+                      } else {
+                        await store.editAccount(
+                          rowId(existing),
+                          name,
+                          archived: archived,
+                          position: position,
+                          color: color,
+                          icon: existing['icon'] as String,
+                          details: details,
+                        );
+                      }
+                      if (dialog.mounted) Navigator.pop(dialog);
+                    } catch (_) {
+                      if (dialog.mounted) {
+                        set(() {
+                          saving = false;
+                          stateError =
+                              'Không thể lưu. Kiểm tra dữ liệu và thử lại.';
+                        });
+                      }
+                    }
+                  },
+            child: const Text('Lưu'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+Future<void> showAccount(
+  BuildContext context,
+  WidgetRef ref,
+  Workspace workspace,
+  DataRowMap account,
+) async {
+  final store = ref.read(storeProvider);
+  final accountKind = kind(account);
+  final detail = workspace.details
+      .where((d) => d['id'] == account['id'])
+      .firstOrNull;
+  final entries = await store.transactions(category: rowId(account));
+  if (!context.mounted) return;
+  await showModalBottomSheet<void>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    builder: (sheet) => FractionallySizedBox(
+      heightFactor: 0.78,
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          AccountTile(account),
+          if (detail != null) ...[
+            if ((detail['due'] as String? ?? '').isNotEmpty)
+              ListTile(
+                title: const Text('Đến hạn'),
+                trailing: Text(detail['due'] as String),
+              ),
+            if (accountKind == AccountKind.card) ...[
+              _BalanceLine(
+                'Hạn mức còn lại',
+                (detail['limit'] as int) + (account['balance'] as int),
+              ),
+              _BalanceLine(
+                'Dư nợ kỳ sao kê',
+                detail['statement_balance'] as int? ?? 0,
+              ),
+              _BalanceLine(
+                'Thanh toán tối thiểu',
+                detail['minimum'] as int? ?? 0,
+              ),
+              ListTile(
+                title: const Text('Ngày sao kê'),
+                trailing: Text('${detail['statement_day']}'),
+              ),
+            ],
+            if ((detail['installments'] as int? ?? 0) > 0)
+              Text(
+                'Trả góp ${detail['installments']} kỳ · ${detail['method']}',
+              ),
+            if ((detail['note'] as String? ?? '').isNotEmpty)
+              Text(detail['note'] as String),
+          ],
+          Wrap(
+            spacing: 6,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.pop(sheet);
+                  editAccountDialog(
+                    context,
+                    ref,
+                    workspace,
+                    existing: account,
+                    assets: accountKind == AccountKind.asset,
+                    debts:
+                        accountKind == AccountKind.payable ||
+                        accountKind == AccountKind.receivable,
+                  );
+                },
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Chỉnh sửa'),
+              ),
+              if (accountKind.isFunding)
+                OutlinedButton(
+                  onPressed: () {
+                    Navigator.pop(sheet);
+                    context.push(
+                      '/entry?type=adjustment&source=${rowId(account)}',
+                    );
+                  },
+                  child: const Text('Điều chỉnh số dư'),
+                ),
+              if (accountKind == AccountKind.asset)
+                OutlinedButton(
+                  onPressed: () {
+                    Navigator.pop(sheet);
+                    context.push(
+                      '/entry?type=revalue&source=${rowId(account)}',
+                    );
+                  },
+                  child: const Text('Định giá'),
+                ),
+            ],
+          ),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final (operation, label) in switch (accountKind) {
+                AccountKind.payable => [
+                  (Operation.borrow, 'Ghi vay'),
+                  (Operation.repay, 'Trả gốc'),
+                  (Operation.borrowingInterest, 'Trả lãi'),
+                ],
+                AccountKind.receivable => [
+                  (Operation.lend, 'Ghi cho vay'),
+                  (Operation.collect, 'Thu hồi gốc'),
+                  (Operation.lendingInterest, 'Nhận lãi'),
+                ],
+                AccountKind.card => [(Operation.payCard, 'Thanh toán thẻ')],
+                AccountKind.asset => [
+                  (Operation.buyAsset, 'Mua'),
+                  (Operation.sellAsset, 'Bán'),
+                ],
+                _ => <(Operation, String)>[],
+              })
+                OutlinedButton(
+                  onPressed: () {
+                    Navigator.pop(sheet);
+                    context.push(
+                      '/entry?type=${operation.name}&counterpart=${rowId(account)}',
+                    );
+                  },
+                  child: Text(label),
+                ),
+            ],
+          ),
+          if (detail != null && accountKind == AccountKind.asset)
+            FutureBuilder(
+              future: store.assetActivity(rowId(account)),
+              builder: (context, snapshot) {
+                if (snapshot.data == null) return const SizedBox.shrink();
+                final (delta, gain) = snapshot.data!;
+                final opening = parseAssetUnits(
+                  detail['quantity'] as String? ?? '',
+                );
+                return Column(
+                  children: [
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Số lượng hiện tại'),
+                      trailing: Text(formatAssetUnits(opening + delta)),
+                    ),
+                    _BalanceLine('Lãi lỗ đã thực hiện', gain),
+                  ],
+                );
+              },
+            ),
+          if (accountKind == AccountKind.card)
+            CardInstallmentList(card: rowId(account), store: store),
+          if (detail != null)
+            DebtSchedule(account: account, detail: detail, store: store),
+          const SectionLabel('Lịch sử giao dịch'),
+          if (entries.isEmpty) const Text('Chưa có giao dịch.'),
+          for (final tx in entries) TransactionTile(tx),
+        ],
+      ),
+    ),
+  );
+}
+
+class PaddedField extends StatelessWidget {
+  const PaddedField({
+    super.key,
+    required this.label,
+    required this.onChanged,
+    this.initial = '',
+    this.numeric = false,
+    this.signed = false,
+  });
+  final String label, initial;
+  final bool numeric, signed;
+  final ValueChanged<String> onChanged;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: TextFormField(
+      initialValue: initial,
+      decoration: InputDecoration(labelText: label),
+      keyboardType: numeric
+          ? TextInputType.numberWithOptions(signed: signed)
+          : TextInputType.text,
+      inputFormatters: numeric
+          ? [
+              FilteringTextInputFormatter.allow(
+                RegExp(signed ? r'[0-9-]' : r'[0-9]'),
+              ),
+            ]
+          : null,
+      onChanged: onChanged,
+    ),
+  );
+}
+
+class SelectField<T> extends StatelessWidget {
+  const SelectField({
+    super.key,
+    required this.label,
+    required this.options,
+    required this.onChanged,
+    this.value,
+  });
+  final String label;
+  final T? value;
+  final List<(T, String)> options;
+  final ValueChanged<T?> onChanged;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: DropdownButtonFormField<T>(
+      key: ValueKey((label, value)),
+      initialValue: options.any((entry) => entry.$1 == value) ? value : null,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: label),
+      items: [
+        for (final (key, name) in options)
+          DropdownMenuItem(
+            value: key,
+            child: Text(name, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: onChanged,
+    ),
+  );
+}
+
+class EntryPage extends ConsumerStatefulWidget {
+  const EntryPage({
+    super.key,
+    required this.initialOperation,
+    this.initialSource,
+    this.initialCounterpart,
+    this.draft,
+  });
+  final Operation initialOperation;
+  final String? initialSource, initialCounterpart;
+  final DataRowMap? draft;
+  @override
+  ConsumerState<EntryPage> createState() => _EntryPageState();
+}
+
+const categoryOptions = [
+  ('Ăn uống', Icons.restaurant_outlined),
+  ('Di chuyển', Icons.directions_car_outlined),
+  ('Nhà cửa', Icons.home_outlined),
+  ('Mua sắm', Icons.shopping_bag_outlined),
+  ('Sức khỏe', Icons.health_and_safety_outlined),
+  ('Lương', Icons.badge_outlined),
+  ('Khác', Icons.label_outline),
+];
+
+bool sourceMatches(Operation operation, AccountKind type) =>
+    switch (operation) {
+      Operation.expense ||
+      Operation.refund ||
+      Operation.adjustment => type.isFunding,
+      Operation.revalue => type == AccountKind.asset,
+      _ => type.isMoney,
+    };
+
+bool counterpartMatches(Operation operation, AccountKind type) =>
+    switch (operation) {
+      Operation.transfer => type.isMoney,
+      Operation.borrow ||
+      Operation.repay ||
+      Operation.borrowingInterest => type == AccountKind.payable,
+      Operation.lend ||
+      Operation.collect ||
+      Operation.lendingInterest => type == AccountKind.receivable,
+      Operation.payCard => type == AccountKind.card,
+      Operation.buyAsset || Operation.sellAsset => type == AccountKind.asset,
+      _ => false,
+    };
+
+bool usesCategory(Operation operation) =>
+    [Operation.expense, Operation.income, Operation.refund].contains(operation);
+
+class _EntryPageState extends ConsumerState<EntryPage> {
+  final amount = TextEditingController();
+  late Operation operation = widget.initialOperation;
+  late String? source = widget.initialSource;
+  String? counterpart, category;
+  final noteInput = TextEditingController();
+  String note = '', date = today, tags = '', splitInput = '', businessTime = '';
+  int fee = 0;
+  int? cost;
+  String assetQuantity = '';
+  int installmentPeriods = 0, installmentRate = 0;
+  String installmentDue = '';
+  bool saving = false, more = false, fixed = false, loaded = false;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    counterpart = widget.initialCounterpart;
+    final draft = widget.draft;
+    if (draft != null) applyDraft(draft);
+    final store = ref.read(storeProvider);
+    () async {
+      final saved = await store.setting(
+        'last_entry_${widget.initialOperation.name}',
+      );
+      if (saved != null && mounted && !loaded) {
+        final index = saved.indexOf('|');
+        if (index >= 0) {
+          setState(() {
+            source ??= saved.substring(0, index);
+            category ??= saved.substring(index + 1);
+          });
+        }
+      }
+    }().catchError((Object _) {});
+  }
+
+  @override
+  void dispose() {
+    amount.dispose();
+    noteInput.dispose();
+    super.dispose();
+  }
+
+  void applyDraft(DataRowMap draft) {
+    final parameters = jsonDecode(draft['input'] as String) as DataRowMap;
+    operation = Operation.values.byName(draft['operation'] as String);
+    source = draft['source_id'] as String;
+    counterpart = draft['counterpart_id'] as String?;
+    category = draft['category'] as String;
+    amount.text = _currency.format(parameters['amount'] as int);
+    note = draft['note'] as String;
+    noteInput.text = note;
+    tags = (jsonDecode(draft['tags'] as String) as List).join(', ');
+    fixed = draft['fixed'] == 1;
+    fee = parameters['fee'] as int;
+    final units = parameters['assetUnits'] as int? ?? 0;
+    assetQuantity = units == 0 ? '' : formatAssetUnits(units);
+    cost = parameters['carryingValue'] as int?;
+    businessTime = parameters['businessTime'] as String? ?? '';
+    final installments = cardInstallmentFromJson(parameters['cardPlan']);
+    installmentPeriods = installments?.periods ?? 0;
+    installmentDue = installments?.firstDue ?? '';
+    installmentRate = installments?.annualBasisPoints ?? 0;
+    splitInput = (parameters['splits'] as List)
+        .map((split) => '${split['name']}:${split['amount']}')
+        .join(', ');
+    more =
+        tags.isNotEmpty ||
+        fixed ||
+        fee > 0 ||
+        cost != null ||
+        splitInput.isNotEmpty ||
+        businessTime.isNotEmpty ||
+        installmentPeriods > 0;
+    loaded = true;
+  }
+
+  Future<void> save(
+    bool again,
+    String? selected,
+    String? destination, {
+    required bool card,
+  }) async {
+    loaded = true;
+    final value = int.tryParse(amount.text.replaceAll('.', ''));
+    if (selected == null ||
+        value == null ||
+        value == 0 ||
+        value.abs() > maxPosting) {
+      setState(() => error = 'Nhập số tiền và chọn nguồn tiền phù hợp.');
+      return;
+    }
+    setState(() {
+      saving = true;
+      error = null;
+    });
+    final store = ref.read(storeProvider);
+    try {
+      final allocations = splitInput.trim().isEmpty
+          ? <({String name, int amount})>[]
+          : [
+              for (final item in splitInput.split(','))
+                (
+                  name: item.substring(0, item.lastIndexOf(':')).trim(),
+                  amount: int.parse(
+                    item.substring(item.lastIndexOf(':') + 1).trim(),
+                  ),
+                ),
+            ];
+      await store.record(
+        operation,
+        value,
+        selected,
+        counterpart: destination,
+        category: category ?? 'Khác',
+        date: date,
+        note: note,
+        businessTime: businessTime,
+        assetUnits: parseAssetUnits(assetQuantity),
+        cardPlan:
+            card && operation == Operation.expense && installmentPeriods != 0
+            ? (
+                periods: installmentPeriods,
+                firstDue: installmentDue.isEmpty
+                    ? occurrenceDate(date, 'month', 1)
+                    : installmentDue,
+                annualBasisPoints: installmentRate,
+              )
+            : null,
+        tags: tags
+            .split(',')
+            .map((t) => t.trim())
+            .where((t) => t.isNotEmpty)
+            .toList(),
+        splits: allocations,
+        fee: fee,
+        carryingValue: cost,
+        fixed: fixed,
+      );
+      unawaited(
+        store
+            .setSetting(
+              'last_entry_${operation.name}',
+              '$selected|${category ?? 'Khác'}',
+            )
+            .catchError((Object _) {}),
+      );
+      final balances = await store.accounts();
+      final sourceBalance = balances
+          .where((row) => row['id'] == selected)
+          .first;
+      if (!mounted) return;
+      if (kind(sourceBalance).isMoney &&
+          (sourceBalance['balance'] as int) < 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Đã lưu giao dịch. Nguồn tiền đang có số dư âm.'),
+          ),
+        );
+      }
+      if (!again) {
+        context.pop();
+      } else {
+        setState(() {
+          amount.clear();
+          saving = false;
+        });
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Đã lưu giao dịch.')));
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          saving = false;
+          error = e is ArgumentError
+              ? e.message.toString()
+              : 'Không thể lưu giao dịch. Kiểm tra số tiền và lựa chọn.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Ghi chép')),
+    body: WorkspaceView(
+      builder: (context, workspace) {
+        final book = ref.watch(activeBookProvider);
+        final available = workspace.accounts
+            .where((a) => a['archived'] == 0)
+            .toList();
+        final sources = available
+            .where(
+              (a) =>
+                  (book == null || a['book_id'] == book) &&
+                  sourceMatches(operation, kind(a)),
+            )
+            .toList();
+        final selected =
+            sources.where((a) => a['id'] == source).firstOrNull ??
+            sources.firstOrNull;
+        final target = selected == null ? null : rowId(selected);
+        final isCard = selected != null && kind(selected) == AccountKind.card;
+        final others = available
+            .where(
+              (a) =>
+                  a['id'] != target &&
+                  counterpartMatches(operation, kind(a)) &&
+                  (operation == Operation.transfer ||
+                      a['book_id'] == selected?['book_id']),
+            )
+            .toList();
+        final destination =
+            others
+                .where((a) => a['id'] == counterpart)
+                .map(rowId)
+                .firstOrNull ??
+            others.map(rowId).firstOrNull;
+        final frequent = <String, DataRowMap>{};
+        for (final tx in workspace.transactions.where(
+          (tx) =>
+              tx['operation'] == operation.name &&
+              sources.any((source) => source['id'] == tx['source_id']),
+        )) {
+          final label = (tx['note'] as String).isNotEmpty
+              ? tx['note'] as String
+              : tx['category'] as String;
+          if (label.isNotEmpty) frequent.putIfAbsent(label, () => tx);
+          if (frequent.length == 3) break;
+        }
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
+          children: [
+            Panel(
+              child: TextField(
+                controller: amount,
+                autofocus: true,
+                maxLength: 19,
+                keyboardType: TextInputType.numberWithOptions(
+                  signed:
+                      operation == Operation.adjustment ||
+                      operation == Operation.revalue,
+                ),
+                inputFormatters: [
+                  _MoneyInput(
+                    signed:
+                        operation == Operation.adjustment ||
+                        operation == Operation.revalue,
+                  ),
+                ],
+                style: Theme.of(context).textTheme.headlineMedium
+                    ?.copyWith(fontWeight: FontWeight.w800),
+                decoration: const InputDecoration(
+                  labelText: 'Số tiền',
+                  suffixText: '₫',
+                  counterText: '',
+                  border: InputBorder.none,
+                ),
+                onSubmitted: (_) => saving
+                    ? null
+                    : save(false, target, destination, card: isCard),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SelectField<Operation>(
+              label: 'Loại giao dịch',
+              value: operation,
+              options: [
+                for (final value in Operation.values.where(
+                  (v) => v != Operation.opening,
+                ))
+                  (value, value.label),
+              ],
+              onChanged: (v) => setState(() {
+                loaded = true;
+                operation = v!;
+                counterpart = null;
+                fee = 0;
+                cost = null;
+                splitInput = '';
+              }),
+            ),
+            SelectField<String>(
+              label: 'Nguồn tiền / tài sản',
+              value: target,
+              options: [
+                for (final a in sources)
+                  (rowId(a), '${rowName(a)} · ${a['book_name']}'),
+              ],
+              onChanged: (v) => setState(() {
+                loaded = true;
+                source = v;
+              }),
+            ),
+            if (sources.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text(
+                  'Chưa có nguồn phù hợp. Hãy tạo nguồn tiền, công nợ hoặc tài sản trước.',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+            if (AccountKind.values.any(
+              (type) => counterpartMatches(operation, type),
+            ))
+              SelectField<String>(
+                label: 'Tài khoản đối ứng',
+                value: destination,
+                options: [
+                  for (final a in others)
+                    (rowId(a), '${rowName(a)} · ${a['book_name']}'),
+                ],
+                onChanged: (v) => setState(() => counterpart = v),
+              ),
+            if (operation == Operation.buyAsset ||
+                operation == Operation.sellAsset)
+              PaddedField(
+                key: ValueKey((operation, source, counterpart)),
+                label: 'Số lượng giao dịch (tùy chọn)',
+                initial: assetQuantity,
+                onChanged: (value) => assetQuantity = value,
+              ),
+            if (usesCategory(operation)) ...[
+              const Text(
+                'Danh mục',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 7),
+              Wrap(
+                spacing: 6,
+                runSpacing: 2,
+                children: [
+                  for (final (label, icon) in categoryOptions)
+                    ChoiceChip(
+                      label: Text(label),
+                      avatar: Icon(icon, size: 17),
+                      selected: label == (category ?? 'Khác'),
+                      onSelected: (_) => setState(() {
+                        loaded = true;
+                        category = label;
+                      }),
+                    ),
+                  if (category != null &&
+                      !categoryOptions.any((e) => e.$1 == category))
+                    Chip(label: Text(category!)),
+                  ActionChip(
+                    avatar: const Icon(Icons.add, size: 16),
+                    label: const Text('Danh mục'),
+                    onPressed: () async {
+                      final label = await textDialog(
+                        context,
+                        'Danh mục tùy chỉnh',
+                        'Tên danh mục',
+                      );
+                      if (mounted && label != null) {
+                        setState(() => category = label);
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 10),
+            if (frequent.isNotEmpty)
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final preset in frequent.entries)
+                    ActionChip(
+                      avatar: const Icon(Icons.history, size: 16),
+                      label: Text(
+                        preset.key,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onPressed: () => setState(() => applyDraft(preset.value)),
+                    ),
+                ],
+              ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: TextField(
+                controller: noteInput,
+                decoration: InputDecoration(
+                  labelText: operation == Operation.adjustment
+                      ? 'Lý do điều chỉnh'
+                      : 'Ghi chú',
+                ),
+                onChanged: (value) => note = value,
+              ),
+            ),
+
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.calendar_today_outlined),
+                    label: Text(date),
+                    onPressed: () async {
+                      final value = await showDatePicker(
+                        context: context,
+                        initialDate: DateTime.parse(date),
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime(2099),
+                      );
+                      if (value != null && mounted) {
+                        setState(
+                          () => date = value.toIso8601String().substring(0, 10),
+                        );
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TextButton.icon(
+                  onPressed: () => setState(() => more = !more),
+                  icon: Icon(more ? Icons.expand_less : Icons.expand_more),
+                  label: const Text('Chi tiết'),
+                ),
+              ],
+            ),
+            if (more) ...[
+              TextButton.icon(
+                onPressed: () async {
+                  final value = await showTimePicker(
+                    context: context,
+                    initialTime: TimeOfDay.now(),
+                  );
+                  if (value != null && mounted) {
+                    setState(
+                      () => businessTime =
+                          '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}',
+                    );
+                  }
+                },
+                icon: const Icon(Icons.schedule),
+                label: Text(
+                  businessTime.isEmpty ? 'Giờ giao dịch' : businessTime,
+                ),
+              ),
+              PaddedField(
+                key: ValueKey((source, tags)),
+                initial: tags,
+                label: 'Nhãn, cách nhau bằng dấu phẩy',
+                onChanged: (v) => tags = v,
+              ),
+              if (operation == Operation.expense ||
+                  operation == Operation.income)
+                PaddedField(
+                  label: 'Chia danh mục (Tên:Số tiền, …)',
+                  initial: splitInput,
+                  onChanged: (v) => splitInput = v,
+                ),
+              if (isCard && operation == Operation.expense) ...[
+                PaddedField(
+                  label: 'Số kỳ trả góp thẻ',
+                  numeric: true,
+                  initial: installmentPeriods == 0 ? '' : '$installmentPeriods',
+                  onChanged: (value) =>
+                      installmentPeriods = int.tryParse(value) ?? 0,
+                ),
+                PaddedField(
+                  label: 'Ngày kỳ đầu (yyyy-MM-dd)',
+                  initial: installmentDue,
+                  onChanged: (value) => installmentDue = value.trim(),
+                ),
+                PaddedField(
+                  label: 'Lãi suất năm (điểm cơ bản)',
+                  numeric: true,
+                  initial: installmentRate == 0 ? '' : '$installmentRate',
+                  onChanged: (value) =>
+                      installmentRate = int.tryParse(value) ?? 0,
+                ),
+              ],
+              if (operation == Operation.transfer)
+                PaddedField(
+                  label: 'Phí chuyển khoản',
+                  initial: fee == 0 ? '' : '$fee',
+                  numeric: true,
+                  onChanged: (v) => fee = int.tryParse(v) ?? 0,
+                ),
+              if (operation == Operation.sellAsset)
+                PaddedField(
+                  label: 'Giá vốn phần bán',
+                  initial: cost == null ? '' : '$cost',
+                  numeric: true,
+                  onChanged: (v) => cost = int.tryParse(v),
+                ),
+              SwitchListTile(
+                title: const Text('Khoản cố định'),
+                value: fixed,
+                onChanged: (v) => setState(() => fixed = v),
+              ),
+            ],
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text(error!, style: const TextStyle(color: red)),
+              ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: saving
+                  ? null
+                  : () => save(false, target, destination, card: isCard),
+              icon: const Icon(Icons.check),
+              label: const Text('Lưu giao dịch'),
+            ),
+            TextButton(
+              onPressed: saving
+                  ? null
+                  : () => save(true, target, destination, card: isCard),
+              child: const Text('Lưu và thêm giao dịch'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+class _MoneyInput extends TextInputFormatter {
+  const _MoneyInput({required this.signed});
+  final bool signed;
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digits = newValue.text.replaceAll(RegExp('[^0-9]'), '');
+    final negative = signed && newValue.text.startsWith('-');
+    final number = int.tryParse(digits);
+    if (digits.isNotEmpty && (number == null || number > maxPosting)) {
+      return oldValue;
+    }
+    final text =
+        '${negative ? '-' : ''}${number == null ? '' : _currency.format(number)}';
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+}
+
+class TransactionTile extends ConsumerWidget {
+  const TransactionTile(this.tx, {super.key});
+  final DataRowMap tx;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final operation = Operation.values.byName(tx['operation'] as String);
+    final color = operation == Operation.expense ? red : green;
+    final note = tx['note'] as String;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+      leading: CircleAvatar(
+        backgroundColor: color.withValues(alpha: 0.1),
+        child: Icon(
+          operation == Operation.expense ? Icons.north_east : Icons.south_west,
+          size: 17,
+          color: color,
+        ),
+      ),
+      title: Text(
+        note.isEmpty
+            ? (tx['category'] as String).isEmpty
+                  ? operation.label
+                  : tx['category'] as String
+            : note,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        '${tx['business_date']} · ${operation.label}',
+        maxLines: 1,
+      ),
+      trailing: AmountText(
+        tx['amount'] as int,
+        style: TextStyle(fontWeight: FontWeight.w700, color: color),
+      ),
+      onTap: () => showTransaction(context, ref, tx),
+    );
+  }
+}
+
+Future<void> showTransaction(
+  BuildContext context,
+  WidgetRef ref,
+  DataRowMap tx,
+) async {
+  final store = ref.read(storeProvider);
+  final operation = Operation.values.byName(tx['operation'] as String);
+  final active =
+      tx['revision'] == 1 &&
+      tx['reversal_of'] == null &&
+      operation != Operation.opening;
+  var note = tx['note'] as String;
+  var date = tx['business_date'] as String;
+  var amount = tx['amount'] as int;
+  var error = '';
+  var busy = false;
+  await showDialog<void>(
+    context: context,
+    builder: (dialog) => StatefulBuilder(
+      builder: (context, set) => AlertDialog(
+        title: Text(operation.label),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (active) ...[
+                PaddedField(
+                  label: 'Số tiền',
+                  initial: '$amount',
+                  numeric: true,
+                  signed: true,
+                  onChanged: (v) => amount = int.tryParse(v) ?? 0,
+                ),
+                PaddedField(
+                  label: 'Ngày ghi sổ (yyyy-MM-dd)',
+                  initial: date,
+                  onChanged: (v) => date = v,
+                ),
+                PaddedField(
+                  label: 'Ghi chú',
+                  initial: note,
+                  onChanged: (v) => note = v,
+                ),
+              ] else ...[
+                AmountText(amount),
+                Text(date),
+                Text(note),
+                if (tx['reversal_of'] != null)
+                  const Text('Bút toán đảo')
+                else if (tx['revision'] == 2)
+                  const Text('Đã sửa hoặc hủy'),
+              ],
+              if (error.isNotEmpty)
+                Text(error, style: const TextStyle(color: red)),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Đóng'),
+          ),
+          if (active) ...[
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialog);
+                context.push('/entry?type=${operation.name}', extra: tx);
+              },
+              child: const Text('Sao chép'),
+            ),
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      final confirmed = await showDialog<bool>(
+                        context: dialog,
+                        builder: (confirmation) => AlertDialog(
+                          title: const Text('Hủy giao dịch?'),
+                          content: const Text(
+                            'MoneyFlow sẽ ghi bút toán đảo và giữ lịch sử.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () =>
+                                  Navigator.pop(confirmation, false),
+                              child: const Text('Quay lại'),
+                            ),
+                            FilledButton(
+                              onPressed: () =>
+                                  Navigator.pop(confirmation, true),
+                              child: const Text('Hủy giao dịch'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (confirmed != true || !dialog.mounted) return;
+                      set(() => busy = true);
+                      try {
+                        await store.revise(rowId(tx));
+                        if (dialog.mounted) Navigator.pop(dialog);
+                      } catch (_) {
+                        if (dialog.mounted) {
+                          set(() {
+                            busy = false;
+                            error = 'Không thể hủy giao dịch.';
+                          });
+                        }
+                      }
+                    },
+              child: const Text('Hủy giao dịch'),
+            ),
+            FilledButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      set(() => busy = true);
+                      try {
+                        await store.revise(
+                          rowId(tx),
+                          amount: amount,
+                          note: note,
+                          date: date,
+                        );
+                        if (dialog.mounted) Navigator.pop(dialog);
+                      } catch (_) {
+                        if (dialog.mounted) {
+                          set(() {
+                            busy = false;
+                            error = 'Không thể sửa. Kiểm tra số tiền, ngày và phân bổ.';
+                          });
+                        }
+                      }
+                    },
+              child: const Text('Lưu'),
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+}
+
+class HistoryPage extends ConsumerStatefulWidget {
+  const HistoryPage({
+    super.key,
+    this.category,
+    this.from,
+    this.until,
+    this.report,
+  });
+  final String? category, from, until;
+  final ReportEntries? report;
+  @override
+  ConsumerState<HistoryPage> createState() => _HistoryPageState();
+}
+
+class _HistoryPageState extends ConsumerState<HistoryPage> {
+  String query = '';
+  bool history = false;
+  Operation? filter;
+  @override
+  Widget build(BuildContext context) {
+    ref.watch(refreshProvider);
+    final store = ref.watch(storeProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Giao dịch')),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(15),
+            child: TextField(
+              decoration: const InputDecoration(
+                labelText: 'Tìm kiếm',
+                prefixIcon: Icon(Icons.search),
+              ),
+              onChanged: (text) => setState(() => query = text),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 15),
+            child: SelectField<Operation>(
+              label: 'Loại giao dịch',
+              value: filter,
+              options: [
+                for (final operation in Operation.values)
+                  (operation, operation.label),
+              ],
+              onChanged: (value) => setState(() => filter = value),
+            ),
+          ),
+          if (widget.report == null)
+            SwitchListTile(
+              title: const Text('Hiện lịch sử chỉnh sửa'),
+              value: history,
+              onChanged: (value) => setState(() => history = value),
+            ),
+          Expanded(
+            child: FutureBuilder(
+              future: store.transactions(
+                book: ref.watch(activeBookProvider),
+                query: query,
+                history: history,
+                category: widget.category,
+                from: widget.from,
+                until: widget.until,
+                report: widget.report,
+              ),
+              builder: (context, snap) {
+                if (snap.hasError) {
+                  return const Center(child: Text('Không thể tải giao dịch.'));
+                }
+                if (!snap.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final rows = snap.data!
+                    .where(
+                      (tx) => filter == null || tx['operation'] == filter!.name,
+                    )
+                    .toList();
+                if (rows.isEmpty) {
+                  return const Center(child: Text('Không tìm thấy giao dịch.'));
+                }
+                return ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 15),
+                  itemCount: rows.length,
+                  itemBuilder: (_, index) => TransactionTile(rows[index]),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+const chartPalette = [
+  green,
+  Color(0xff2563eb),
+  Color(0xffd97706),
+  Color(0xff8b5cf6),
+  Color(0xff0891b2),
+  red,
+];
+
+class ExpenseChart extends ConsumerWidget {
+  const ExpenseChart({
+    super.key,
+    required this.book,
+    required this.period,
+    this.income = false,
+  });
+  final String? book;
+  final String period;
+  final bool income;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(refreshProvider);
+    if (ref.watch(privacyProvider)) {
+      return const Panel(child: Text('Số tiền đang được ẩn.'));
+    }
+    return FutureBuilder(
+      future: ref
+          .watch(storeProvider)
+          .totals(
+            book: book,
+            from: monthStart(period),
+            until: nextMonth(period),
+          ),
+      builder: (context, snap) {
+        final type = income ? ReportEntries.income : ReportEntries.expense;
+        final rows = [
+          for (final row in snap.data ?? <DataRowMap>[])
+            if (row['kind'] == type.name && row['amount'] != 0)
+              (row: row, amount: (income ? -1 : 1) * (row['amount'] as int)),
+        ]..sort((a, b) => b.amount.compareTo(a.amount));
+        if (rows.isEmpty) {
+          return Panel(
+            child: Text(
+              snap.hasError
+                  ? 'Không thể tải báo cáo.'
+                  : income
+                  ? 'Chưa có thu nhập trong kỳ.'
+                  : 'Chưa có chi tiêu trong kỳ.',
+            ),
+          );
+        }
+        final positives = rows.where((row) => row.amount > 0).toList();
+        void drillDown(DataRowMap row) {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => HistoryPage(
+                category: rowId(row),
+                report: type,
+                from: monthStart(period),
+                until: nextMonth(period),
+              ),
+            ),
+          );
+        }
+
+        return Panel(
+          child: Column(
+            children: [
+              if (positives.isNotEmpty)
+                SizedBox(
+                  height: 154,
+                  child: PieChart(
+                    PieChartData(
+                      centerSpaceRadius: 46,
+                      sectionsSpace: 3,
+                      pieTouchData: PieTouchData(
+                        touchCallback: (event, result) {
+                          final i =
+                              result?.touchedSection?.touchedSectionIndex ?? -1;
+                          if (event is FlTapUpEvent &&
+                              i >= 0 &&
+                              i < positives.length) {
+                            drillDown(positives[i].row);
+                          }
+                        },
+                      ),
+                      sections: [
+                        for (var i = 0; i < positives.length; i++)
+                          PieChartSectionData(
+                            color: chartPalette[i % chartPalette.length],
+                            value: positives[i].amount.toDouble(),
+                            radius: 22,
+                            showTitle: false,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              for (var i = 0; i < rows.length; i++)
+                InkWell(
+                  onTap: () => drillDown(rows[i].row),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.circle,
+                          color: i < positives.length
+                              ? chartPalette[i % chartPalette.length]
+                              : Theme.of(context).colorScheme.onSurfaceVariant,
+                          size: 10,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(rowName(rows[i].row))),
+                        AmountText(rows[i].amount),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class ReportsPage extends ConsumerStatefulWidget {
+  const ReportsPage({super.key});
+  @override
+  ConsumerState<ReportsPage> createState() => _ReportsPageState();
+}
+
+class _ReportsPageState extends ConsumerState<ReportsPage> {
+  String period = today.substring(0, 7);
+
+  @override
+  Widget build(BuildContext context) => WorkspaceView(
+    builder: (context, workspace) {
+      final book = ref.watch(activeBookProvider);
+      final store = ref.watch(storeProvider);
+      final summary = FinancialSummary(workspace.totals);
+      final hidden = ref.watch(privacyProvider);
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: BookFilter(workspace.books),
+                ),
+              ),
+              TextButton.icon(
+                icon: const Icon(Icons.calendar_today_outlined, size: 17),
+                label: Text('${period.substring(5)}/${period.substring(0, 4)}'),
+                onPressed: () async {
+                  final value = await showDatePicker(
+                    context: context,
+                    initialDate: DateTime.parse(monthStart(period)),
+                    firstDate: DateTime(2000),
+                    lastDate: DateTime(2099),
+                  );
+                  if (value != null && mounted) {
+                    setState(
+                      () => period = value.toIso8601String().substring(0, 7),
+                    );
+                  }
+                },
+              ),
+            ],
+          ),
+          const SectionLabel('Tài sản và nợ phải trả'),
+          Panel(
+            child: Column(
+              children: [
+                _BalanceLine(
+                  'Tài sản',
+                  summary.money + summary.assets + summary.receivable,
+                ),
+                _BalanceLine('Nợ phải trả', summary.liabilities),
+                _BalanceLine('Tài sản ròng', summary.netWorth),
+              ],
+            ),
+          ),
+          const SectionLabel('Thu chi theo tháng'),
+          FutureBuilder(
+            future: store.totals(
+              book: book,
+              until: nextMonth(period),
+              byMonth: true,
+            ),
+            builder: (context, snap) {
+              if (hidden) {
+                return const Panel(child: Text('Số tiền đang được ẩn.'));
+              }
+              final groups = <String, List<DataRowMap>>{};
+              for (final row in snap.data ?? <DataRowMap>[]) {
+                groups.putIfAbsent(row['period'] as String, () => []).add(row);
+              }
+              final months = groups.keys
+                  .toList()
+                  .reversed
+                  .take(6)
+                  .toList()
+                  .reversed
+                  .toList();
+              if (months.isEmpty) {
+                return const Panel(
+                  child: Text('Chưa có dữ liệu để lập báo cáo.'),
+                );
+              }
+              final sums = [
+                for (final month in months) FinancialSummary(groups[month]!),
+              ];
+              final minimum = sums.fold<int>(0, (lowest, summary) {
+                final monthMinimum = summary.income < summary.expense
+                    ? summary.income
+                    : summary.expense;
+                return monthMinimum < lowest ? monthMinimum : lowest;
+              });
+              return Panel(
+                child: Column(
+                  children: [
+                    SizedBox(
+                      height: 185,
+                      child: BarChart(
+                        BarChartData(
+                          minY: minimum.toDouble(),
+                          borderData: FlBorderData(show: false),
+                          titlesData: const FlTitlesData(show: false),
+                          barTouchData: BarTouchData(
+                            touchCallback: (event, response) {
+                              final spot = response?.spot;
+                              final index = spot?.touchedBarGroupIndex;
+                              if (event is FlTapUpEvent &&
+                                  spot != null &&
+                                  index != null &&
+                                  index >= 0 &&
+                                  index < months.length) {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => HistoryPage(
+                                      from: monthStart(months[index]),
+                                      until: nextMonth(months[index]),
+                                      report: spot.touchedRodDataIndex == 0
+                                          ? ReportEntries.income
+                                          : ReportEntries.expense,
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
+                          ),
+                          barGroups: [
+                            for (var i = 0; i < sums.length; i++)
+                              BarChartGroupData(
+                                x: i,
+                                barRods: [
+                                  BarChartRodData(
+                                    toY: sums[i].income.toDouble(),
+                                    color: green,
+                                    width: 12,
+                                  ),
+                                  BarChartRodData(
+                                    toY: sums[i].expense.toDouble(),
+                                    color: red,
+                                    width: 12,
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 9),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: const [
+                        Icon(Icons.circle, size: 9, color: green),
+                        Text('  Thu nhập    '),
+                        Icon(Icons.circle, size: 9, color: red),
+                        Text('  Chi tiêu'),
+                      ],
+                    ),
+                    for (var i = 0; i < months.length; i++)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(months[i]),
+                        trailing: Text(
+                          '${money(sums[i].income)}  /  ${money(sums[i].expense)}',
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+          const SectionLabel('Cơ cấu chi tiêu trong kỳ'),
+          ExpenseChart(book: book, period: period),
+          const SectionLabel('Cơ cấu thu nhập trong kỳ'),
+          ExpenseChart(book: book, period: period, income: true),
+          LedgerInsights(workspace: workspace, book: book, period: period),
+          FundingFlow(book: book, period: period),
+          const SectionLabel('Số dư theo nguồn'),
+          if (workspace.accounts
+              .where(
+                (row) =>
+                    kind(row).isFunding &&
+                    (book == null || row['book_id'] == book),
+              )
+              .isEmpty)
+            const Panel(child: Text('Chưa có nguồn tiền.'))
+          else
+            Panel(
+              child: Column(
+                children: [
+                  for (final row in workspace.accounts.where(
+                    (row) =>
+                        kind(row).isFunding &&
+                        (book == null || row['book_id'] == book),
+                  ))
+                    AccountTile(
+                      row,
+                      onTap: () => showAccount(context, ref, workspace, row),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}

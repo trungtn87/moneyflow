@@ -1,0 +1,167 @@
+name: MoneyFlow CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '14742923'
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - run: sdkmanager 'platforms;android-35' 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+      - run: flutter pub get --enforce-lockfile
+      - run: bash ../../scripts/cache-sqlcipher-ci.sh x64.linux arm64.android
+      - run: dart format --output=none --set-exit-if-changed lib test integration_test
+      - run: flutter analyze
+      - run: flutter test
+      - name: Build signed ARM64 QA APK and AAB
+        run: |
+          export MONEYFLOW_KEYSTORE_FILE="$RUNNER_TEMP/moneyflow-ci.p12"
+          export MONEYFLOW_KEYSTORE_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$MONEYFLOW_KEYSTORE_PASSWORD"
+          export MONEYFLOW_KEY_PASSWORD="$MONEYFLOW_KEYSTORE_PASSWORD"
+          export MONEYFLOW_KEY_ALIAS=moneyflow-ci
+          keytool -genkeypair -keystore "$MONEYFLOW_KEYSTORE_FILE" -storepass:env MONEYFLOW_KEYSTORE_PASSWORD -keypass:env MONEYFLOW_KEY_PASSWORD -alias "$MONEYFLOW_KEY_ALIAS" -dname 'CN=MoneyFlow CI QA' -keyalg RSA -keysize 3072 -validity 3650 -storetype PKCS12
+          flutter build apk --release --target-platform android-arm64
+          flutter build appbundle --release --target-platform android-arm64
+      - name: Verify the release APK has no Internet permission
+        run: |
+          permissions=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions build/app/outputs/flutter-apk/app-release.apk)
+          if grep -Fq 'android.permission.INTERNET' <<< "$permissions"; then
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v6
+        with:
+          name: moneyflow-android-qa
+          path: |
+            apps/mobile/build/app/outputs/flutter-apk/app-release.apk
+            apps/mobile/build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+  android-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '14742923'
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - run: sdkmanager 'platforms;android-35' 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Reclaim space from unused Android images and NDKs
+        shell: bash
+        run: |
+          sdkmanager --list_installed | awk '$1 ~ /^(ndk|system-images);/ && $1 != "ndk;28.2.13676358" && $1 != "system-images;android-36;aosp_atd;x86_64" { print $1 }' |
+            while IFS= read -r unused_sdk; do
+              sdkmanager --uninstall "$unused_sdk"
+            done
+          df -h "$HOME"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+      - run: flutter pub get --enforce-lockfile
+        working-directory: apps/mobile
+      - run: bash scripts/cache-sqlcipher-ci.sh x64.linux x64.android
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-moneyflow-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          df -h "$HOME"
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          target: aosp_atd
+          cores: 2
+          disk-size: 2048M
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -partition-size 2048 -no-snapshot -noaudio -no-boot-anim -no-metrics
+          disable-animations: true
+          # The emulator needs free space for its first boot before the native SDK is installed.
+          script: |
+            adb shell cmd connectivity airplane-mode enable && adb shell svc wifi disable
+            adb shell settings get global airplane_mode_on | tr -d '\r' | grep -qx 1
+            sdkmanager 'ndk;28.2.13676358' 'cmake;3.22.1'
+            cd apps/mobile && timeout 18m flutter test --no-pub integration_test/offline_entry_test.dart || { code=$?; df -h "$HOME"; adb logcat -d -t 250 AndroidRuntime:E Flutter:D flutter:D '*:S'; exit "$code"; }
+
+  api:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: mf-ci-owner
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      MIGRATION_DATABASE_URL: postgres://postgres:mf-ci-owner@127.0.0.1:5432/postgres
+      TEST_DATABASE_URL: postgres://postgres:mf-ci-owner@127.0.0.1:5432/postgres
+      TEST_RUNTIME_DATABASE_URL: postgres://moneyflow_runtime:mf-ci-runtime@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/api/package-lock.json
+      - run: npm ci --prefix apps/api
+      - run: npm run check --prefix apps/api
+      - run: npm test --prefix apps/api
+      - run: node --test tests/migration-upgrade.test.mjs
+      - run: node scripts/migrate.mjs
+      - run: node scripts/migrate.mjs
+      - run: |
+          psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE moneyflow_runtime LOGIN NOINHERIT PASSWORD 'mf-ci-runtime'"
+          psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/database/grants.sql
+      - run: npm run test:integration --prefix apps/api
+      - run: npm audit --prefix apps/api --audit-level=high
+      - run: npm run bundle --prefix apps/api
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --no-banner
+      - run: |
+          curl -fsSLo "$RUNNER_TEMP/osv-scanner" https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
+          printf '%s  %s\n' 'fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8' "$RUNNER_TEMP/osv-scanner" | sha256sum -c
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          "$RUNNER_TEMP/osv-scanner" scan source --lockfile apps/mobile/pubspec.lock
