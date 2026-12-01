@@ -2,13 +2,13 @@
 
 | Gate | Trạng thái | Bằng chứng hoặc phần cần nghiệm thu |
 | --- | --- | --- |
-| 0 · Nền tảng | PASS | Build APK/AAB ARM64, API và bảo mật đã PASS trên [GitHub Actions](https://github.com/trungtn87/moneyflow/actions/runs/46586083402). |
+| 0 · Nền tảng | PASS | Build APK/AAB ARM64, Android offline E2E, API và bảo mật đã PASS. [GitHub Actions](https://github.com/trungtn87/moneyflow/actions/runs/46605235971) |
 | 1 · Sổ cái | PASS | Kịch bản VND 10 nghiệp vụ đạt cả 6 số tổng trên SQLite và PostgreSQL. Kiểm tra thêm số dư, thẻ, hoàn tiền, chia danh mục và đảo bút toán tại kỳ gốc. |
 | 2 · Công nợ | BLOCKED | Dư nợ gốc, nguồn tiền và ledger đối soát. Kiểm thử chia gốc và lãi theo kỳ đã qua. Lịch trả góp theo từng khoản mua thẻ đã kiểm tra ở mức ledger. Cần thử các luồng thẻ và nhắc hạn trên Android. |
 | 3 · Cloud | BLOCKED | Migration trên Neon đã áp dụng. Worker trả 200 ở health/readiness và 401 khi test thiếu phiên hoặc OTP sai. REST với PostgreSQL cục bộ và Worker QA kết nối Neon đã thử retry, revision, cursor, thu hồi và cô lập tài nguyên bằng phiên tổng hợp. Cần email thật và hai app Android qua Worker chính. |
 | 4 · Kế hoạch | BLOCKED | Có ngân sách, mục tiêu, hồ sơ tài sản và định kỳ; kiểm thử retry lịch cuối tháng và replay đạt. Cần nghiệm thu toàn bộ luồng kế hoạch. |
 | 5 · Báo cáo và UX | BLOCKED | Khớp số tổng ledger với dữ liệu 36 tháng trên SQLite. Drill-down, sao lưu, khôi phục và ảnh render Flutter đã qua kiểm thử. Cần đo thao tác nhập nhanh, thao tác file và hiệu năng trên thiết bị. |
-| 6 · Phát hành | BLOCKED | APK và AAB đã ký QA. [CI Android đã tạo sổ trong chế độ máy bay rồi thất bại khi chờ hiển thị số dư](https://github.com/trungtn87/moneyflow/actions/runs/46603232237/job/142489411519). Đã sửa cập nhật giao diện sau từng lần ghi và xác nhận số dư ở widget test 320 × 640 với SQLite. Cần kết quả E2E trên mã sửa, nghiệm thu widget, PIN, sinh trắc học và thông báo trên thiết bị, sau đó dùng khóa upload của Owner khi phát hành. |
+| 6 · Phát hành | BLOCKED | APK và AAB đã ký QA. E2E bản debug đã PASS trên Android AOSP ở chế độ máy bay với số dư 4.500.000 ₫ sau khi ghi chi. Cần nghiệm thu APK ARM64, widget, PIN, sinh trắc học và thông báo trên thiết bị, sau đó dùng khóa upload của Owner khi phát hành. [Kết quả Android](https://github.com/trungtn87/moneyflow/actions/runs/46605235971/job/142496236758) |
 
 ## Giới hạn đã biết
 
@@ -39,4 +39,4 @@
 
 Mã đóng gói tại commit `884c04a`. APK và AAB dành cho ARM64 và cùng ký bằng chứng thư tự ký MoneyFlow QA. Android tối thiểu API 24 và target API 36. Đã kiểm tra chữ ký, checksum, cấu trúc AAB bằng bundletool và căn chỉnh thư viện native cho trang nhớ 16 KiB. Bộ ảnh gồm bốn màn hình render từ Flutter với dữ liệu tổng hợp riêng cho kiểm thử.
 
-Flutter analyze và 21 kiểm thử Flutter qua. Tác vụ riêng kết xuất bốn ảnh cũng qua. Hai backend unit tests, kiểm thử migration có dữ liệu và kịch bản REST/PostgreSQL tích hợp qua. Gitleaks và npm audit qua. Bản Android từ CI được giữ trong thời hạn lưu artifact trên GitHub. Xem các lượt CI của [PR #1](https://github.com/trungtn87/moneyflow/pull/1/checks).
+Flutter analyze và 21 kiểm thử Flutter qua. Tác vụ riêng kết xuất bốn ảnh cũng qua. Hai backend unit tests, kiểm thử migration có dữ liệu và kịch bản REST/PostgreSQL tích hợp qua. Gitleaks và npm audit qua. Bản tải từ CI dùng chứng thư riêng cho lượt chạy. [Artifact CI](https://github.com/trungtn87/moneyflow/actions/runs/46605235971/artifacts/15465927535) · [PR #1](https://github.com/trungtn87/moneyflow/pull/1/checks)
