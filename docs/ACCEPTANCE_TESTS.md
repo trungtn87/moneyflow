@@ -19,7 +19,7 @@ Fixture [vietnam-ledger.json](../packages/contracts/fixtures/vietnam-ledger.json
 | --- | --- |
 | Thẻ tín dụng, trả dư nợ, hoàn tiền, đảo qua tháng và năm, chuyển liên sổ, chia danh mục, định giá, mua bán một phần và lãi lỗ đã thực hiện | Flutter SQLite unit tests |
 | Thử ghi bút toán thiếu cân bằng và truy cập chéo user hoặc book | PostgreSQL integration tests |
-| Chuyển liên sổ hợp lệ, retry sau commit, xung đột hai thiết bị và thu hồi phiên | REST với PostgreSQL thật và danh tính tổng hợp |
+| Chuyển liên sổ hợp lệ, retry sau commit, xung đột hai thiết bị, bản thay thế có hiệu lực và thu hồi phiên | REST với PostgreSQL thật và danh tính tổng hợp |
 | Retry lịch cuối tháng và replay có trang | Flutter SQLite unit tests |
 | Sao lưu mã hóa, checksum, sai mật khẩu, khôi phục rollback và nhập CSV trùng | Flutter unit tests |
 | Lịch trả góp theo khoản mua, chia đều gốc, làm tròn lãi và thanh toán thẻ | Flutter unit test |

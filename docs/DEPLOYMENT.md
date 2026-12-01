@@ -4,7 +4,7 @@
 
 Để cài APK thử nghiệm, dùng thiết bị Android 7.0 trở lên hỗ trợ ARM64. Bản nghiệm thu dùng chứng thư MoneyFlow QA. Mở APK trực tiếp hoặc chạy `adb install MoneyFlow-test-arm64.apk`. Tạo sổ và nguồn tiền để bắt đầu ghi chép. Có thể bật PIN, nhắc lịch và liên kết email từ Cài đặt.
 
-Để build từ mã nguồn, dùng Flutter 3.50.1, Dart 3.14, JDK Temurin 21, SDK 35 và 36, build-tools 36.0.0 CMake 3.22.1 và NDK 28.2.13676358. Local Notifications 22.3.3 hỗ trợ compile SDK 36. Dòng 23 yêu cầu compile SDK 37.
+Để build từ mã nguồn, dùng Flutter 3.50.1, Dart 3.14, JDK Temurin 21, SDK 35 và 36, build-tools 36.0.0, CMake 3.22.1 và NDK 28.2.13676358. Local Notifications 22.3.3 hỗ trợ compile SDK 36. Dòng 23 yêu cầu compile SDK 37.
 
 ```sh
 cd apps/mobile

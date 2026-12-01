@@ -125,6 +125,9 @@ test('REST, PostgreSQL accounting, two devices, retry, conflict, revocation, ten
     const secondEdit=edit(original,post(bookId,'expense',230000,id(cash),id(expense),id(cash)));
     const [editA,editB]=await Promise.all([push(a.token,[firstEdit]),push(b.token,[secondEdit])]);
     assert.deepEqual([editA[0].status,editB[0].status].sort(),['accepted','conflict']);
+    const conflict = editA[0].status==='conflict' ? editA[0] : editB[0];
+    const winner = editA[0].status==='accepted' ? firstEdit : secondEdit;
+    assert.deepEqual(conflict.current,winner.data.replacement);
     assert.equal((await owner.query("SELECT count(*)::int AS n FROM moneyflow.transactions WHERE user_id=$1 AND reversal_of=$2",
       [a.userId,original.data.id])).rows[0].n,1);
     const newBook=envelope('book',{id:randomUUID(),name:'Other book',created_at:time});

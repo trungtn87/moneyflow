@@ -7,5 +7,6 @@ GRANT EXECUTE ON FUNCTION
   moneyflow.revoke_device(uuid,uuid),
   moneyflow.check_rate(text,integer,integer),
   moneyflow.sync_push(uuid,uuid,jsonb),
-  moneyflow.sync_pull(uuid,uuid,bigint,integer)
+  moneyflow.sync_pull(uuid,uuid,bigint,integer),
+  moneyflow.effective_transaction(uuid,uuid,uuid)
 TO moneyflow_runtime;

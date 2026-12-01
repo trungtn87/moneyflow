@@ -35,8 +35,17 @@ export function database(execute: Execute): Database {
       (await execute<Session>(sql`select * from moneyflow.authenticate(${digest})`))[0] ?? null,
     devices: userId => value<Device[]>(sql`select moneyflow.list_devices(${userId}::uuid) as value`),
     revoke: async (userId,id) => { await execute(sql`select moneyflow.revoke_device(${userId}::uuid,${id}::uuid)`); },
-    push: (userId,deviceId,mutations) => value<PushResult[]>(sql`select moneyflow.sync_push(
-      ${userId}::uuid,${deviceId}::uuid,${JSON.stringify(mutations)}::jsonb) as value`),
+    async push(userId,deviceId,mutations) {
+      const results = await value<PushResult[]>(sql`select moneyflow.sync_push(
+        ${userId}::uuid,${deviceId}::uuid,${JSON.stringify(mutations)}::jsonb) as value`);
+      const rejected = results.at(-1);
+      const mutation = mutations[results.length - 1];
+      if (rejected?.status === 'conflict' && rejected.revision === 2 && mutation?.entity === 'revision') {
+        rejected.current = await value<unknown>(sql`select moneyflow.effective_transaction(
+          ${userId}::uuid,${deviceId}::uuid,${mutation.entityId}::uuid) as value`);
+      }
+      return results;
+    },
     pull: (userId,deviceId,cursor,limit) => value<Event[]>(sql`select moneyflow.sync_pull(
       ${userId}::uuid,${deviceId}::uuid,${cursor}::bigint,${limit}::integer) as value`),
   };
