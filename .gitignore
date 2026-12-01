@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+.dev.vars
+*.jks
+*.keystore
+key.properties
+node_modules/
+.wrangler/
+artifacts/
+coverage/
