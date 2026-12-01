@@ -33,3 +33,7 @@ Worker `moneyflow-api` truy cập dự án Neon MoneyFlow vùng Singapore bằng
 ## Rollback
 
 Dùng phiên bản Worker trước từ Cloudflare Deployments nếu API phát sinh lỗi. Giữ migration đã áp dụng và sửa bằng migration tiến tới. Khôi phục PostgreSQL sang nhánh riêng rồi đối soát trước khi chuyển kết nối. APK thử nghiệm có thể cài lại qua cùng khóa ký và versionCode phù hợp. Xuất backup trước thao tác có thể xóa dữ liệu Android.
+
+## Build nghiệm thu công nợ có đồng bộ
+
+Để thử cloud trên một Worker QA đã chạy migration 005, build APK với `--dart-define=MONEYFLOW_API_URL=https://<worker-qa>` và liên kết một tài khoản QA trong Cài đặt. Build mặc định để trống endpoint và tiếp tục hoạt động offline. Chỉ dùng dữ liệu tổng hợp và một database QA riêng để thử migration, gửi lại mutation, pull và khôi phục. Không áp dụng migration production trong lượt nghiệm thu.

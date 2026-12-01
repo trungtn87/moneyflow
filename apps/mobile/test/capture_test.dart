@@ -6,9 +6,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:moneyflow/debt.dart';
 import 'package:moneyflow/finance.dart';
 import 'package:moneyflow/main.dart';
 import 'package:moneyflow/store.dart';
+
+import 'debt_test.dart' show detail;
 
 void main() {
   final directory = Platform.environment['MONEYFLOW_CAPTURE_DIR'];
@@ -47,6 +50,33 @@ void main() {
         'Tiền mặt',
         AccountKind.cash,
         initial: 5000000,
+      );
+      final start = loanDay(today);
+      final first = anchoredLoanDay(start, 1, start.day);
+      final terms = LoanTerms(
+        mode: LoanMode.interestOnly,
+        start: today,
+        firstDue: loanDate(first),
+        maturity: loanDate(anchoredLoanDay(first, 6, start.day)),
+        months: 1,
+        anchor: start.day,
+        basis: LoanBasis.periodic,
+        flat: false,
+        bp: 720,
+      );
+      await store.addAccount(
+        book,
+        'Vay ngân hàng',
+        AccountKind.payable,
+        initial: 500000000,
+        initialDate: today,
+        details: detail(terms),
+      );
+      await store.addAccount(
+        book,
+        'Trần Minh',
+        AccountKind.receivable,
+        initial: 3800000,
       );
       await store.record(
         Operation.income,
@@ -112,5 +142,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Báo cáo').last);
     await capture('04-bao-cao');
+    await tester.tap(find.text('Công nợ').last);
+    await capture('05-cong-no');
+    await tester.tap(find.text('Vay ngân hàng').hitTestable().last);
+    await capture('06-chi-tiet-khoan-vay');
+    await tester.tap(find.text('Chỉnh sửa').hitTestable());
+    await capture('07-chinh-sua-cong-no');
   }, skip: directory == null);
 }

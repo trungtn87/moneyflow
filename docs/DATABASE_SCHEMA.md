@@ -18,3 +18,10 @@ PostgreSQL dùng khóa ghép `(user_id, id)` trong các quan hệ. Trigger kiể
 ## ADR 0003 · Mô hình chuẩn hóa theo sổ cái
 
 Tài khoản sổ cái kiêm vai trò của các thực thể nguồn tiền, thu nhập, chi phí, tài sản và công nợ qua loại tài khoản bất biến. Phân chia danh mục nằm trong dòng bút toán. Thẻ, điều khoản nợ và các kế hoạch dùng hồ sơ có revision. Giá trị định giá, dư nợ và phần gốc đã trả được đọc từ bút toán. Một nhóm nghiệp vụ dùng một giao dịch cơ sở dữ liệu.
+
+## Nâng cấp công nợ Issue #2
+
+- SQLite phiên bản 2 tạo thêm index theo tài khoản đối ứng và opening còn hiệu lực. Bảng và UUID hiện có được giữ khi mở database cũ.
+- `account_details.data` giữ điều khoản `loan`, các mốc lãi suất, lịch tùy chỉnh, khoản vay trước, cấu hình nhắc và lãi thực tế từng kỳ. Lịch dự kiến được dẫn xuất khi đọc. `past_periods` giữ kỳ trước khi gia hạn và `locked_periods` giữ gốc, lãi đã xác lập khi sửa điều khoản có thanh toán. Các phiên bản hồ sơ còn trong journal.
+- `transactions.input.debtDue` liên kết giao dịch thực tế với kỳ theo ngày nghiệp vụ và UUID khoản nợ ở `counterpart_id`. Bản thay thế giữ liên kết này.
+- Migration PostgreSQL `005_debt_batches.sql` bổ sung kiểm tra posting công nợ, quy tắc opening và hàm xử lý batch nguyên tử. Hàm runtime công khai giữ chữ ký cũ. Truyền cùng UUID và payload của batch trả về cursor đã cấp.

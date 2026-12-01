@@ -14,7 +14,9 @@ import 'package:timezone/data/latest.dart' as zones;
 import 'package:timezone/timezone.dart' as tz;
 
 import 'backup.dart';
+import 'cloud.dart';
 import 'dashboard_layout.dart';
+import 'debt.dart';
 import 'finance.dart';
 import 'main.dart';
 import 'planning.dart';
@@ -252,6 +254,7 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
     }
     try {
       if (!mounted) return;
+      if (cloudConfigured) unawaited(ref.read(syncProvider).sync());
       final configured = await pin.configured();
       final enableBiometric = await store.setting('biometric') == 'yes';
       final minutes =
@@ -451,26 +454,34 @@ Future<void> _initializeNotifications() async {
   _initialized = true;
 }
 
-Future<void> requestNotificationPermission() async {
+Future<bool> requestNotificationPermission() async {
   await _initializeNotifications();
-  await _notifications
+  final android = _notifications
       .resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin
-      >()
-      ?.requestNotificationsPermission();
-  await _notifications
+      >();
+  if (android != null) {
+    return await android.requestNotificationsPermission() ?? false;
+  }
+  final ios = _notifications
       .resolvePlatformSpecificImplementation<
         IOSFlutterLocalNotificationsPlugin
-      >()
-      ?.requestPermissions(alert: true, badge: false, sound: true);
+      >();
+  return await ios?.requestPermissions(
+        alert: true,
+        badge: false,
+        sound: true,
+      ) ??
+      false;
 }
 
 Future<void> updateDeviceSurfaces(MoneyStore store) async {
   final rules = await store.items('recurring');
-  final details = outstandingDueDetails(
-    await store.accounts(),
-    await store.items('account_details'),
-  );
+  final accounts = {
+    for (final account in await store.accounts()) rowId(account): account,
+  };
+  final allDetails = await store.items('account_details');
+  final details = outstandingDueDetails(accounts.values.toList(), allDetails);
   if (defaultTargetPlatform == TargetPlatform.android) {
     final hide = await store.setting('widget_show') != 'yes';
     final summary = hide ? null : FinancialSummary(await store.totals());
@@ -508,49 +519,114 @@ Future<void> updateDeviceSurfaces(MoneyStore store) async {
   final now = tz.TZDateTime.now(hcm);
   final scheduled = <int>{};
   final pending = await _notifications.pendingNotificationRequests();
-  final records = <(DataRowMap, String)>[
-    for (final rule in rules.where((r) => r['enabled'] != false))
-      for (final date in occurrenceDates(
-        rule,
-        today,
-        shiftDate(today, 60),
-      ).take(12))
-        (rule, date),
-    for (final detail in details.where(
-      (r) => validDate(r['due'] as String? ?? ''),
-    ))
-      (detail, detail['due'] as String),
-  ];
-  for (final (row, due) in records.take(50)) {
-    final target = DateTime.parse(
-      shiftDate(due, -(row['notice_days'] as int? ?? 1)),
+  final records =
+      <
+        ({DataRowMap row, String due, String target, bool overdue, bool isDebt})
+      >[
+        for (final rule in rules.where((r) => r['enabled'] != false))
+          for (final date in occurrenceDates(
+            rule,
+            today,
+            shiftDate(today, 60),
+          ).take(12))
+            (
+              row: rule,
+              due: date,
+              target: shiftDate(date, -(rule['notice_days'] as int? ?? 1)),
+              overdue: false,
+              isDebt: false,
+            ),
+      ];
+  for (final detail in allDetails) {
+    final account = accounts[rowId(detail)];
+    if (account == null || !kind(account).isDebt || account['archived'] == 1) {
+      continue;
+    }
+    final periods = await store.debtPeriods(
+      rowId(detail),
+      today,
+      details: detail,
     );
+    final reminders = loanReminders(
+      periods: periods
+          .where((period) => period.due.compareTo(shiftDate(today, 61)) <= 0)
+          .toList(),
+      maturity: detail['due'] as String? ?? '',
+      today: today,
+      interestDays:
+          (detail['interest_notices'] as List?)?.cast<int>() ?? [1, 3, 7],
+      maturityDays:
+          (detail['maturity_notices'] as List?)?.cast<int>() ?? [7, 15, 30],
+    );
+    for (final reminder in reminders) {
+      records.add((
+        row: detail,
+        due: reminder.due,
+        target: reminder.target,
+        overdue: reminder.overdue,
+        isDebt: true,
+      ));
+    }
+  }
+  records.sort((a, b) => a.target.compareTo(b.target));
+  const genericDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'finance_reminders',
+      'Nhắc lịch tài chính',
+      visibility: NotificationVisibility.private,
+    ),
+    iOS: DarwinNotificationDetails(),
+  );
+  for (final record in records) {
+    final target = loanDay(record.target);
     final at = tz.TZDateTime(hcm, target.year, target.month, target.day, 9);
-    if (!at.isAfter(now)) continue;
     final fingerprint = ids.v5(
-      rowId(row),
-      '$due|${at.toIso8601String()}|$private|${rowName(row)}',
+      rowId(record.row),
+      '${record.due}|${record.target}|${record.overdue}|${record.isDebt || private}',
     );
     final id = int.parse(fingerprint.substring(0, 7), radix: 16);
-    scheduled.add(id);
+    final body = record.overdue
+        ? 'Bạn có một khoản đã quá hạn.'
+        : record.isDebt || private
+        ? 'Bạn có một khoản sắp đến hạn.'
+        : '${rowName(record.row)} · ${record.due}';
+    if (!at.isAfter(now)) {
+      if (record.isDebt &&
+          record.overdue &&
+          !pending.any((item) => item.id == id) &&
+          await store.setting('debt_notice_$id') != 'sent') {
+        // Schedulers can deliver past alarms after a device powers on. Use the same ID.
+        await _notifications.show(
+          id: id,
+          title: 'Nhắc lịch MoneyFlow',
+          body: body,
+          notificationDetails: genericDetails,
+        );
+        await store.write('INSERT OR IGNORE INTO settings VALUES (?,?)', [
+          'debt_notice_$id',
+          'sent',
+        ]);
+      } else if (record.overdue && pending.any((item) => item.id == id)) {
+        scheduled.add(id);
+      }
+      continue;
+    }
+    if (scheduled.length >= 50 || !scheduled.add(id)) continue;
     if (pending.any((item) => item.id == id)) continue;
     await _notifications.zonedSchedule(
       id: id,
       title: 'Nhắc lịch MoneyFlow',
-      body: private
-          ? 'Bạn có một khoản sắp đến hạn.'
-          : '${rowName(row)} · $due',
+      body: body,
       scheduledDate: at,
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      notificationDetails: const NotificationDetails(
-        android: AndroidNotificationDetails(
-          'finance_reminders',
-          'Nhắc lịch tài chính',
-          visibility: NotificationVisibility.private,
-        ),
-        iOS: DarwinNotificationDetails(),
-      ),
+      notificationDetails: genericDetails,
     );
+    if (record.overdue) {
+      await store.write('INSERT OR IGNORE INTO settings VALUES (?,?)', [
+        'debt_notice_$id',
+        'sent',
+      ]);
+    }
   }
   for (final item in pending.where((item) => !scheduled.contains(item.id))) {
     await _notifications.cancel(id: item.id);
@@ -651,8 +727,17 @@ class SettingsPage extends ConsumerWidget {
                   label: 'Nhắc trước hạn',
                   keyName: 'notifications',
                   beforeEnable: () async {
-                    await requestNotificationPermission();
-                    return true;
+                    final allowed = await requestNotificationPermission();
+                    if (!allowed && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Chưa có quyền thông báo. Cho phép trong cài đặt thiết bị để nhận nhắc lịch.',
+                          ),
+                        ),
+                      );
+                    }
+                    return allowed;
                   },
                 ),
                 _ToggleSetting(
@@ -668,6 +753,10 @@ class SettingsPage extends ConsumerWidget {
               ],
             ),
           ),
+          if (cloudConfigured) ...[
+            const SectionLabel('Đồng bộ đám mây'),
+            const CloudPanel(),
+          ],
           const SectionLabel('Sao lưu và nhập xuất'),
           const BackupPanel(),
         ],

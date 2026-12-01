@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
+import 'debt.dart';
 import 'finance.dart';
 
 typedef DataRowMap = Map<String, dynamic>;
@@ -58,15 +59,24 @@ class MoneyStore extends GeneratedDatabase {
   final changes = StreamController<void>.broadcast();
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (_) async {
-      for (final statement in _schema) {
+      for (final statement in [..._schema, ..._debtIndexes]) {
         await customStatement(statement);
+      }
+    },
+    onUpgrade: (_, from, _) async {
+      if (from < 2) {
+        await transaction(() async {
+          for (final statement in _debtIndexes) {
+            await customStatement(statement);
+          }
+        });
       }
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
@@ -89,6 +99,96 @@ class MoneyStore extends GeneratedDatabase {
     final value = await transaction(action);
     changes.add(null);
     return value;
+  }
+
+  Future<T> _debtChange<T>(String account, Future<T> Function() action) =>
+      change(() async {
+        final before =
+            (await rows('SELECT COALESCE(MAX(sequence),0) AS last FROM outbox'))
+                    .single['last']
+                as int;
+        final value = await action();
+        final children = await rows(
+          'SELECT * FROM outbox WHERE sequence>? ORDER BY sequence',
+          [before],
+        );
+        if (children.length > 30) {
+          throw StateError(
+            'Quá nhiều kỳ trong một lần ghi. Hãy thanh toán từng nhóm kỳ trước khi tất toán.',
+          );
+        }
+        if (children.isNotEmpty) {
+          await write('DELETE FROM outbox WHERE sequence>?', [before]);
+          await enqueue('debt_batch', account, 0, {
+            'id': account,
+            'mutations': children.map(envelope).toList(),
+          });
+        }
+        return value;
+      });
+
+  Future<DataRowMap?> debtOpening(String account) async => (await rows(
+    "SELECT * FROM transactions WHERE source_id=? AND operation='opening' AND revision=1 AND reversal_of IS NULL",
+    [account],
+  )).singleOrNull;
+
+  Future<int> debtOpeningAmount(String account) async {
+    final opening = await debtOpening(account);
+    if (opening == null) return 0;
+    final delta =
+        (await rows(
+              'SELECT SUM(debit-credit) AS balance FROM entries WHERE transaction_id=? AND account_id=?',
+              [opening['id'] as String, account],
+            )).single['balance']
+            as int;
+    return (await _account(account)).kind.isCredit ? -delta : delta;
+  }
+
+  Future<void> _setDebtOpening(
+    String id,
+    int initial,
+    String? initialDate,
+  ) async {
+    final account = await _account(id);
+    if (!account.kind.isDebt || initial < 0 || initial > maxPosting) {
+      throw ArgumentError('Số tiền đầu kỳ công nợ không hợp lệ.');
+    }
+    final old = await debtOpening(id);
+    final previous = await debtOpeningAmount(id);
+    if (initial == previous) return;
+    if ((await debtBalance(id)) - previous + initial < 0) {
+      throw StateError(
+        'Số tiền đầu kỳ này khiến dư nợ âm sau các giao dịch đã ghi. Kiểm tra lại số tiền hoặc sửa giao dịch nhập nhầm.',
+      );
+    }
+    if (old != null) {
+      await _revise(
+        old['id'] as String,
+        amount: initial == 0 ? null : initial,
+        debtOpening: true,
+      );
+    } else if (initial > 0) {
+      final equity = await _system(
+        account.bookId,
+        'Số dư đầu kỳ',
+        AccountKind.equity,
+      );
+      final previousDates = await rows(
+        "SELECT business_date FROM transactions WHERE source_id=? AND operation='opening' AND reversal_of IS NULL ORDER BY created_at,id LIMIT 1",
+        [id],
+      );
+      await _record(
+        Operation.opening,
+        initial,
+        account.kind.isCredit ? equity : id,
+        account.kind.isCredit ? id : equity,
+        previousDates.firstOrNull?['business_date'] as String? ??
+            initialDate ??
+            businessDate(DateTime.now()),
+        'Số dư đầu kỳ',
+        source: id,
+      );
+    }
   }
 
   Future<List<DataRowMap>> books() =>
@@ -126,8 +226,36 @@ class MoneyStore extends GeneratedDatabase {
     String icon = 'wallet',
     String? initialDate,
     Map<String, dynamic> details = const {},
-  }) => change(() async {
+  }) {
     final id = ids.v4();
+    Future<String> create() => _addAccount(
+      id,
+      book,
+      name,
+      kind,
+      initial,
+      color,
+      icon,
+      initialDate,
+      details,
+    );
+    return kind.isDebt ? _debtChange(id, create) : change(create);
+  }
+
+  Future<String> _addAccount(
+    String id,
+    String book,
+    String name,
+    AccountKind kind,
+    int initial,
+    String color,
+    String icon,
+    String? initialDate,
+    DataRowMap details,
+  ) async {
+    if (kind.isDebt && (initial < 0 || initial > maxPosting)) {
+      throw ArgumentError('Số tiền đầu kỳ công nợ không hợp lệ.');
+    }
     await _insertAccount(id, book, name, kind, color, icon);
     if (details.isNotEmpty) {
       await _saveItem('account_details', book, details, id: id);
@@ -145,7 +273,7 @@ class MoneyStore extends GeneratedDatabase {
       );
     }
     return id;
-  });
+  }
 
   Future<void> _insertAccount(
     String id,
@@ -184,34 +312,48 @@ class MoneyStore extends GeneratedDatabase {
     required String color,
     required String icon,
     DataRowMap details = const {},
-  }) => change(() async {
-    final current = (await rows('SELECT * FROM accounts WHERE id=?', [
-      id,
-    ])).single;
-    final revision = current['revision'] as int;
-    final flag = archived ? 1 : 0;
-    await write(
-      'UPDATE accounts SET name=?,archived=?,position=?,color=?,icon=?,revision=? WHERE id=?',
-      [name, flag, position, color, icon, revision + 1, id],
-    );
-    if (details.isNotEmpty) {
-      await _saveItem(
-        'account_details',
-        current['book_id'] as String,
-        details,
-        id: id,
+    int? initial,
+    String? initialDate,
+    bool debtEdit = false,
+    int? expectedRevision,
+  }) {
+    Future<void> update() async {
+      final current = (await rows('SELECT * FROM accounts WHERE id=?', [
+        id,
+      ])).single;
+      final revision = current['revision'] as int;
+      if (expectedRevision != null && revision != expectedRevision) {
+        throw StateError('Khoản nợ đã thay đổi. Mở lại màn hình chỉnh sửa.');
+      }
+      if (initial != null) await _setDebtOpening(id, initial, initialDate);
+      final flag = archived ? 1 : 0;
+      await write(
+        'UPDATE accounts SET name=?,archived=?,position=?,color=?,icon=?,revision=? WHERE id=?',
+        [name, flag, position, color, icon, revision + 1, id],
       );
+      if (details.isNotEmpty) {
+        await _saveItem(
+          'account_details',
+          current['book_id'] as String,
+          details,
+          id: id,
+        );
+      }
+      await enqueue('account', id, revision, {
+        ...current,
+        'name': name,
+        'archived': flag,
+        'position': position,
+        'color': color,
+        'icon': icon,
+        'revision': revision + 1,
+      });
     }
-    await enqueue('account', id, revision, {
-      ...current,
-      'name': name,
-      'archived': flag,
-      'position': position,
-      'color': color,
-      'icon': icon,
-      'revision': revision + 1,
-    });
-  });
+
+    return debtEdit || initial != null
+        ? _debtChange(id, update)
+        : change(update);
+  }
 
   Future<String> _system(String book, String name, AccountKind kind) async {
     final id = ids.v5(book, '${kind.name}:$name');
@@ -325,6 +467,7 @@ class MoneyStore extends GeneratedDatabase {
     int? carryingValue,
     List<String> tags = const [],
     bool fixed = false,
+    String? debtDue,
   }) async {
     if ((amount <= 0 &&
             type != Operation.adjustment &&
@@ -449,6 +592,7 @@ class MoneyStore extends GeneratedDatabase {
       fixed: fixed,
       occurrence: occurrence,
       inputAmount: amount,
+      debtDue: debtDue,
       businessTime: businessTime,
       assetUnits: assetUnits,
       cardPlan: cardPlan,
@@ -481,6 +625,7 @@ class MoneyStore extends GeneratedDatabase {
     CardInstallment? cardPlan,
     String businessTime = '',
     List<DataRowMap> inputSplits = const [],
+    String? debtDue,
   }) async {
     final first = await _account(debitId);
     final second = await _account(creditId);
@@ -529,6 +674,7 @@ class MoneyStore extends GeneratedDatabase {
             'annualBasisPoints': cardPlan.annualBasisPoints,
           },
         if (businessTime.isNotEmpty) 'businessTime': businessTime,
+        'debtDue': ?debtDue,
       }),
     };
     await _insertTransaction(row, entries);
@@ -577,13 +723,14 @@ class MoneyStore extends GeneratedDatabase {
     int? amount,
     String? note,
     String? date,
+    bool debtOpening = false,
   }) async {
     final old = (await rows('SELECT * FROM transactions WHERE id=?', [
       original,
     ])).single;
     if (old['revision'] != 1 ||
         old['reversal_of'] != null ||
-        old['operation'] == 'opening') {
+        (old['operation'] == 'opening' && !debtOpening)) {
       throw StateError('Giao dịch này đã thay đổi hoặc không thể sửa.');
     }
     final oldEntries = await rows(
@@ -615,27 +762,47 @@ class MoneyStore extends GeneratedDatabase {
     DataRowMap? replacementRow;
     if (replacement != null) {
       final input = jsonDecode(old['input'] as String) as DataRowMap;
-      await _recordInput(
-        Operation.values.byName(old['operation'] as String),
-        amount!,
-        old['source_id'] as String,
-        counterpart: old['counterpart_id'] as String?,
-        category: old['category'] as String,
-        note: note ?? old['note'] as String,
-        date: date ?? old['business_date'] as String,
-        id: replacement,
-        tags: (jsonDecode(old['tags'] as String) as List).cast<String>(),
-        fixed: old['fixed'] == 1,
-        splits: [
-          for (final item in input['splits'] as List)
-            (name: item['name'] as String, amount: item['amount'] as int),
-        ],
-        fee: input['fee'] as int,
-        carryingValue: input['carryingValue'] as int?,
-        businessTime: input['businessTime'] as String? ?? '',
-        assetUnits: input['assetUnits'] as int? ?? 0,
-        cardPlan: cardInstallmentFromJson(input['cardPlan']),
-      );
+      if (debtOpening) {
+        final source = await _account(old['source_id'] as String);
+        final equity =
+            oldEntries.singleWhere(
+                  (line) => line['account_id'] != source.id,
+                )['account_id']
+                as String;
+        await _record(
+          Operation.opening,
+          amount!,
+          source.kind.isCredit ? equity : source.id,
+          source.kind.isCredit ? source.id : equity,
+          old['business_date'] as String,
+          old['note'] as String,
+          source: source.id,
+          id: replacement,
+        );
+      } else {
+        await _recordInput(
+          Operation.values.byName(old['operation'] as String),
+          amount!,
+          old['source_id'] as String,
+          counterpart: old['counterpart_id'] as String?,
+          category: old['category'] as String,
+          note: note ?? old['note'] as String,
+          date: date ?? old['business_date'] as String,
+          id: replacement,
+          tags: (jsonDecode(old['tags'] as String) as List).cast<String>(),
+          fixed: old['fixed'] == 1,
+          splits: [
+            for (final item in input['splits'] as List)
+              (name: item['name'] as String, amount: item['amount'] as int),
+          ],
+          fee: input['fee'] as int,
+          carryingValue: input['carryingValue'] as int?,
+          businessTime: input['businessTime'] as String? ?? '',
+          assetUnits: input['assetUnits'] as int? ?? 0,
+          cardPlan: cardInstallmentFromJson(input['cardPlan']),
+          debtDue: input['debtDue'] as String?,
+        );
+      }
       final queued = (await rows(
         'SELECT payload FROM outbox WHERE entity=? AND entity_id=?',
         ['transaction', replacement],
@@ -807,6 +974,354 @@ class MoneyStore extends GeneratedDatabase {
     );
   }
 
+  Future<int> debtBalance(String id) async {
+    final account = await _account(id);
+    final delta =
+        (await rows(
+              'SELECT COALESCE(SUM(debit-credit),0) AS balance FROM entries WHERE account_id=?',
+              [id],
+            )).single['balance']
+            as int;
+    return account.kind.isCredit ? -delta : delta;
+  }
+
+  Future<List<DataRowMap>> debtHistory(String id, {bool audit = false}) => rows(
+    '''
+    SELECT t.*,a.name AS source_name FROM transactions t
+    JOIN accounts a ON a.id=t.source_id
+    WHERE (t.counterpart_id=? OR EXISTS (
+      SELECT 1 FROM entries e WHERE e.transaction_id=t.id AND e.account_id=?
+    )) ${audit ? '' : 'AND t.revision=1 AND t.reversal_of IS NULL'}
+    ORDER BY t.business_date DESC,t.created_at DESC,t.id
+    ''',
+    [id, id],
+  );
+
+  Future<DataRowMap> debtDetails(String id) async {
+    final row = (await rows(
+      "SELECT data FROM items WHERE id=? AND type='account_details'",
+      [id],
+    )).singleOrNull;
+    return row == null ? {} : jsonDecode(row['data'] as String) as DataRowMap;
+  }
+
+  Future<List<LoanPeriod>> debtPeriods(
+    String id,
+    String today, {
+    DataRowMap? details,
+  }) => transaction(() async {
+    final detail = details ?? await debtDetails(id);
+    final loan = detail['loan'];
+    final terms = loan is DataRowMap ? LoanTerms.fromJson(loan) : null;
+    final account = await _account(id);
+    final polarity = account.kind.isCredit ? -1 : 1;
+    final payments = <String, LoanPayment>{};
+    final principalPaidByDue = <String, int>{};
+    for (final entry in await debtHistory(id)) {
+      final input = jsonDecode(entry['input'] as String) as DataRowMap;
+      final due = input['debtDue'] as String?;
+      if (due == null) continue;
+      final paid = payments[due] ?? (principal: 0, interest: 0);
+      final interest = [
+        'borrowingInterest',
+        'lendingInterest',
+      ].contains(entry['operation']);
+      final amount = entry['amount'] as int;
+      if (!interest && (entry['business_date'] as String).compareTo(due) <= 0) {
+        principalPaidByDue.update(
+          due,
+          (total) => total + amount,
+          ifAbsent: () => amount,
+        );
+      }
+      payments[due] = (
+        principal: paid.principal + (interest ? 0 : amount),
+        interest: paid.interest + (interest ? amount : 0),
+      );
+    }
+    if (terms == null) {
+      final due = detail['due'] as String? ?? '';
+      if (!validBusinessDate(due)) return [];
+      final paid = payments[due] ?? (principal: 0, interest: 0);
+      final outstanding = (await debtBalance(id)).clamp(0, maxPosting);
+      final amount = account.kind == AccountKind.card
+          ? (detail['statement_balance'] as int? ?? 0).clamp(
+              0,
+              outstanding + paid.principal,
+            )
+          : outstanding + paid.principal;
+      return [
+        if (amount > 0 || paid.interest > 0)
+          LoanPeriod(due, amount, paid.interest, paid),
+      ];
+    }
+    final movements = await rows(
+      '''
+          SELECT t.business_date AS date,SUM(e.debit-e.credit) AS delta
+          FROM entries e JOIN transactions t ON t.id=e.transaction_id
+          WHERE e.account_id=? AND t.revision=1 AND t.reversal_of IS NULL
+          GROUP BY t.business_date ORDER BY t.business_date
+        ''',
+      [id],
+    );
+    final overrides = (detail['actual_interest'] as DataRowMap? ?? {})
+        .cast<String, int>();
+    final past = [
+      for (final item
+          in (detail['past_periods'] as List? ?? []).cast<DataRowMap>())
+        LoanPeriod(
+          item['due'] as String,
+          item['principal'] as int,
+          overrides[item['due']] ?? item['interest'] as int,
+          payments[item['due']] ?? (principal: 0, interest: 0),
+        ),
+    ];
+    final locked = (detail['locked_periods'] as DataRowMap? ?? {}).map(
+      (due, item) => MapEntry(due, (
+        principal: item['principal'] as int,
+        interest: item['interest'] as int,
+      )),
+    );
+    final original = await debtOpeningAmount(id);
+    final startPrincipal = movements
+        .where((row) => (row['date'] as String).compareTo(terms.start) <= 0)
+        .fold<int>(0, (sum, row) => sum + polarity * (row['delta'] as int));
+    final closed = detail['closed_date'] as String?;
+    final hideFuture = closed != null && await debtBalance(id) == 0;
+    return [
+      ...past,
+      ...loanSchedule(
+        terms,
+        original:
+            (detail['replaces_debt'] != null ||
+                past.isNotEmpty ||
+                original == 0)
+            ? startPrincipal.clamp(0, maxPosting)
+            : original,
+        lockedPeriods: locked,
+        principalPaidByDue: principalPaidByDue,
+        carriedArrears: past.fold(
+          0,
+          (sum, period) => sum + period.principalLeft,
+        ),
+        movements: [
+          for (final row in movements)
+            (
+              date: row['date'] as String,
+              principal: polarity * (row['delta'] as int),
+            ),
+        ],
+        today: today,
+        payments: payments,
+        interestOverrides: overrides,
+      ).where(
+        (period) =>
+            !hideFuture ||
+            period.due.compareTo(closed) <= 0 ||
+            overrides.containsKey(period.due) ||
+            payments.containsKey(period.due),
+      ),
+    ];
+  });
+
+  Future<void> recordDebtPayment({
+    required String debt,
+    required String funding,
+    required int principal,
+    required int interest,
+    required String date,
+    String? due,
+    bool settle = false,
+    int? actualInterest,
+  }) => _debtChange(debt, () async {
+    await _payDebt(
+      debt,
+      funding,
+      principal,
+      interest,
+      date,
+      due,
+      settle: settle,
+      actualInterest: actualInterest,
+    );
+  });
+
+  Future<void> _payDebt(
+    String debt,
+    String funding,
+    int principal,
+    int interest,
+    String date,
+    String? due, {
+    bool settle = false,
+    int? actualInterest,
+  }) async {
+    final account = await _account(debt);
+    final money = await _account(funding);
+    final balance = await debtBalance(debt);
+    if (!account.kind.isDebt ||
+        !money.kind.isMoney ||
+        account.bookId != money.bookId ||
+        !validBusinessDate(date) ||
+        principal < 0 ||
+        principal > maxPosting ||
+        interest < 0 ||
+        interest > maxPosting ||
+        (account.kind == AccountKind.card && interest != 0) ||
+        (principal > 0 && principal > balance) ||
+        (settle && principal != balance) ||
+        (actualInterest == null && principal == 0 && interest == 0)) {
+      throw ArgumentError(
+        'Kiểm tra nguồn tiền, số gốc còn lại và tiền lãi thực trả.',
+      );
+    }
+    final detail = due == null ? <String, dynamic>{} : await debtDetails(debt);
+    final periods = due == null
+        ? <LoanPeriod>[]
+        : await debtPeriods(debt, date, details: detail);
+    if (due != null && !periods.any((period) => period.due == due)) {
+      throw StateError('Kỳ thanh toán đã thay đổi. Hãy mở lại lịch.');
+    }
+    if (actualInterest != null &&
+        (due == null || actualInterest < 0 || actualInterest > maxPosting)) {
+      throw ArgumentError('Kiểm tra lãi thực tế của kỳ.');
+    }
+    final interestAllocations = <String?, int>{due: interest};
+    if (due != null && detail['loan'] != null) {
+      final overrides = <String, dynamic>{
+        ...?detail['actual_interest'] as DataRowMap?,
+      };
+      if (actualInterest != null) overrides[due] = actualInterest;
+      if (settle) {
+        var unallocated = interest;
+        for (final period in periods.where(
+          (period) =>
+              period.due != due &&
+              period.due.compareTo(date) <= 0 &&
+              period.interestLeft > 0,
+        )) {
+          final actual = period.interestLeft.clamp(0, unallocated);
+          unallocated -= actual;
+          interestAllocations[period.due] = actual;
+          overrides[period.due] = period.paid.interest + actual;
+        }
+        interestAllocations[due] = unallocated;
+        overrides[due] =
+            periods.singleWhere((period) => period.due == due).paid.interest +
+            unallocated;
+      }
+      await _saveItem('account_details', account.bookId, {
+        ...detail,
+        'actual_interest': overrides,
+        if (settle) 'closed_date': date,
+      }, id: debt);
+    }
+    if (principal > 0) {
+      final operation = switch (account.kind) {
+        AccountKind.receivable => Operation.collect,
+        AccountKind.card => Operation.payCard,
+        _ => Operation.repay,
+      };
+      await _recordInput(
+        operation,
+        principal,
+        funding,
+        counterpart: debt,
+        date: date,
+        debtDue: due,
+      );
+    }
+    for (final allocation in interestAllocations.entries.where(
+      (entry) => entry.value > 0,
+    )) {
+      await _recordInput(
+        account.kind == AccountKind.receivable
+            ? Operation.lendingInterest
+            : Operation.borrowingInterest,
+        allocation.value,
+        funding,
+        counterpart: debt,
+        date: date,
+        debtDue: allocation.key,
+      );
+    }
+  }
+
+  Future<void> extendDebt(String debt, LoanTerms next) => _debtChange(
+    debt,
+    () async {
+      final account = await _account(debt);
+      final detail = await debtDetails(debt);
+      final old = LoanTerms.fromJson(detail['loan'] as DataRowMap);
+      next.dueDates();
+      if (next.start != old.maturity || await debtBalance(debt) <= 0) {
+        throw StateError('Chỉ gia hạn từ ngày đáo hạn của khoản vay còn gốc.');
+      }
+      final periods = await debtPeriods(
+        debt,
+        businessDate(DateTime.now()),
+        details: detail,
+      );
+      await _saveItem('account_details', account.bookId, {
+        ...detail,
+        'due': next.maturity,
+        'loan': next.toJson(),
+        'past_periods': [
+          for (final period in periods)
+            {
+              'due': period.due,
+              'principal': period.due == old.maturity
+                  ? period.paid.principal
+                  : period.principal,
+              'interest': period.interest,
+            },
+        ],
+      }, id: debt);
+    },
+  );
+
+  Future<void> refinanceDebt({
+    required String debt,
+    required String funding,
+    required int principal,
+    required int interest,
+    required int newPrincipal,
+    required String date,
+    required String name,
+    required DataRowMap details,
+    String? due,
+  }) => _debtChange(debt, () async {
+    final account = await _account(debt);
+    if (principal <= 0 ||
+        newPrincipal <= 0 ||
+        name.trim().isEmpty ||
+        ![AccountKind.payable, AccountKind.receivable].contains(account.kind)) {
+      throw ArgumentError('Nhập khoản vay mới và số tiền hợp lệ.');
+    }
+    await _payDebt(debt, funding, principal, interest, date, due, settle: true);
+    final newId = ids.v4();
+    await _addAccount(
+      newId,
+      account.bookId,
+      name,
+      account.kind,
+      0,
+      '#16805D',
+      'wallet',
+      null,
+      {...details, 'replaces_debt': debt},
+    );
+    await _recordInput(
+      account.kind == AccountKind.receivable
+          ? Operation.lend
+          : Operation.borrow,
+      newPrincipal,
+      funding,
+      counterpart: newId,
+      date: date,
+    );
+  });
+
   Future<void> enqueue(String entity, String id, int base, DataRowMap data) =>
       write(
         'INSERT INTO outbox(mutation_id,entity,entity_id,base,payload) VALUES (?,?,?,?,?)',
@@ -837,6 +1352,9 @@ class MoneyStore extends GeneratedDatabase {
     DataRowMap data, {
     String? id,
   }) async {
+    if (type == 'account_details' && data['loan'] is DataRowMap) {
+      LoanTerms.fromJson(data['loan'] as DataRowMap).dueDates();
+    }
     final itemId = id ?? ids.v4();
     final prior = await rows(
       'SELECT revision,type,book_id FROM items WHERE id=?',
@@ -884,12 +1402,19 @@ class MoneyStore extends GeneratedDatabase {
     'data': jsonDecode(queued['payload'] as String),
   };
 
-  Future<List<DataRowMap>> pending() async => [
+  Future<List<DataRowMap>> pending() async {
+    final pending = <DataRowMap>[];
+    var bytes = 32;
     for (final row in await rows(
       'SELECT * FROM outbox WHERE accepted_cursor IS NULL ORDER BY sequence LIMIT 30',
-    ))
-      envelope(row),
-  ];
+    )) {
+      final event = envelope(row);
+      bytes += utf8.encode(jsonEncode(event)).length + 1;
+      if (pending.isNotEmpty && bytes > 500000) break;
+      pending.add(event);
+    }
+    return pending;
+  }
 
   Future<void> receiveAcks(
     List<DataRowMap> submitted,
@@ -1077,9 +1602,11 @@ class MoneyStore extends GeneratedDatabase {
   });
 
   Future<List<DataRowMap>> backupEvents() => transaction(() async {
+    final cursor = await setting('materialized_cursor') ?? '0';
     final server = [
       for (final row in await rows(
-        'SELECT payload FROM remote_events ORDER BY CAST(cursor AS INTEGER)',
+        'SELECT payload FROM remote_events WHERE CAST(cursor AS INTEGER)<=CAST(? AS INTEGER) ORDER BY CAST(cursor AS INTEGER)',
+        [cursor],
       ))
         jsonDecode(row['payload'] as String) as DataRowMap,
     ];
@@ -1131,7 +1658,7 @@ class MoneyStore extends GeneratedDatabase {
     return restored;
   });
 
-  Future<void> _apply(DataRowMap event) async {
+  Future<void> _apply(DataRowMap event, {bool inDebtBatch = false}) async {
     final eventId = event['id'] as String;
     final id = event['entityId'] as String;
     final base = event['base'] as int;
@@ -1143,6 +1670,33 @@ class MoneyStore extends GeneratedDatabase {
     }
     if (base < 0) throw const FormatException('Phiên bản sai.');
     switch (event['entity']) {
+      case 'debt_batch':
+        final children = (payload['mutations'] as List).cast<DataRowMap>();
+        if (inDebtBatch ||
+            base != 0 ||
+            children.isEmpty ||
+            children.length > 30) {
+          throw const FormatException('Nhóm công nợ không hợp lệ.');
+        }
+        final existing = (await rows('SELECT id FROM accounts WHERE id=?', [
+          id,
+        ])).isNotEmpty;
+        final previous = existing ? await debtBalance(id) : 0;
+        for (final child in children) {
+          await _apply(child, inDebtBatch: true);
+        }
+        if (!(await _account(id)).kind.isDebt) {
+          throw const FormatException('Tài khoản công nợ không hợp lệ.');
+        }
+        final balance = await debtBalance(id);
+        final openings = await rows(
+          "SELECT id FROM transactions WHERE source_id=? AND operation='opening' AND revision=1 AND reversal_of IS NULL",
+          [id],
+        );
+        if ((balance < 0 && balance != previous) || openings.length > 1) {
+          throw const FormatException('Dư nợ hoặc số dư đầu kỳ không hợp lệ.');
+        }
+
       case 'book':
         if (base != 0 || (payload['name'] as String).trim().isEmpty) {
           throw const FormatException('Sổ không hợp lệ.');
@@ -1233,7 +1787,11 @@ class MoneyStore extends GeneratedDatabase {
             base != 1 ||
             original['revision'] != base ||
             original['reversal_of'] != null ||
-            original['operation'] == 'opening' ||
+            (original['operation'] == 'opening' &&
+                (!inDebtBatch ||
+                    !(await _account(original['source_id'] as String))
+                        .kind
+                        .isDebt)) ||
             reversal['reversal_of'] != id ||
             replacement?['id'] != payload['replacement_id']) {
           throw const FormatException('Bản sửa không hợp lệ.');
@@ -1266,6 +1824,8 @@ class MoneyStore extends GeneratedDatabase {
           if (replacement['book_id'] != original['book_id'] ||
               replacement['source_id'] != original['source_id'] ||
               replacement['operation'] != original['operation'] ||
+              (original['operation'] == 'opening' &&
+                  replacement['business_date'] != original['business_date']) ||
               replacement['reversal_of'] != null) {
             throw const FormatException('Giao dịch thay thế không hợp lệ.');
           }
@@ -1288,6 +1848,9 @@ class MoneyStore extends GeneratedDatabase {
               'recurring',
             ].contains(type)) {
           throw const FormatException('Kế hoạch không hợp lệ.');
+        }
+        if (type == 'account_details' && json['loan'] is DataRowMap) {
+          LoanTerms.fromJson(json['loan'] as DataRowMap).dueDates();
         }
         final current = await rows('SELECT * FROM items WHERE id=?', [id]);
         if (current.isEmpty && base == 0) {
@@ -1377,10 +1940,6 @@ bool _sameJson(Object? left, Object? right) {
   return left == right;
 }
 
-bool validBusinessDate(String date) =>
-    RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date) &&
-    DateTime.tryParse(date)?.toIso8601String().substring(0, 10) == date;
-
 const _txFields = [
   'id',
   'book_id',
@@ -1399,6 +1958,11 @@ const _txFields = [
   'revision',
   'occurrence',
   'input',
+];
+
+const _debtIndexes = [
+  'CREATE INDEX transactions_counterpart ON transactions(counterpart_id)',
+  "CREATE INDEX transactions_effective_opening ON transactions(source_id) WHERE operation='opening' AND revision=1 AND reversal_of IS NULL",
 ];
 
 const _schema = [

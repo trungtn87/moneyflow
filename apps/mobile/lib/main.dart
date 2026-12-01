@@ -12,6 +12,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import 'device.dart';
+import 'debt_page.dart';
 import 'dashboard_layout.dart';
 import 'finance.dart';
 import 'insights.dart';
@@ -116,10 +117,7 @@ GoRouter newRouter() => GoRouter(
       routes: [
         GoRoute(path: '/', builder: (_, _) => const Dashboard()),
         GoRoute(path: '/accounts', builder: (_, _) => const AccountsPage()),
-        GoRoute(
-          path: '/debts',
-          builder: (_, _) => const AccountsPage(debts: true),
-        ),
+        GoRoute(path: '/debts', builder: (_, _) => const DebtsPage()),
         GoRoute(path: '/reports', builder: (_, _) => const ReportsPage()),
       ],
     ),
@@ -671,6 +669,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
           BudgetList(items: workspace.budgets, period: period),
         ],
         'due': [
+          DebtObligations(workspace: workspace),
           SectionLabel(
             'Sắp đến hạn',
             action: TextButton(
@@ -1307,6 +1306,10 @@ Future<void> showAccount(
 ) async {
   final store = ref.read(storeProvider);
   final accountKind = kind(account);
+  if (accountKind.isDebt) {
+    openDebt(context, rowId(account));
+    return;
+  }
   final detail = workspace.details
       .where((d) => d['id'] == account['id'])
       .firstOrNull;

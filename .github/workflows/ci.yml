@@ -47,12 +47,10 @@ jobs:
           keytool -genkeypair -keystore "$MONEYFLOW_KEYSTORE_FILE" -storepass:env MONEYFLOW_KEYSTORE_PASSWORD -keypass:env MONEYFLOW_KEY_PASSWORD -alias "$MONEYFLOW_KEY_ALIAS" -dname 'CN=MoneyFlow CI QA' -keyalg RSA -keysize 3072 -validity 3650 -storetype PKCS12
           flutter build apk --release --target-platform android-arm64
           flutter build appbundle --release --target-platform android-arm64
-      - name: Verify the release APK has no Internet permission
+      - name: Verify the release APK can use opt-in HTTPS sync
         run: |
           permissions=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions build/app/outputs/flutter-apk/app-release.apk)
-          if grep -Fq 'android.permission.INTERNET' <<< "$permissions"; then
-            exit 1
-          fi
+          grep -Fq 'android.permission.INTERNET' <<< "$permissions"
       - uses: actions/upload-artifact@v6
         with:
           name: moneyflow-android-qa

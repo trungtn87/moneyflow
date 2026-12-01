@@ -3,7 +3,7 @@
 Ứng dụng Android quản lý tài chính cá nhân bằng tiếng Việt. Ghi sổ trên thiết bị, sao lưu mã hóa và khôi phục bằng file.
 
 - `apps/mobile` chứa ứng dụng Flutter.
-- `apps/api` lưu mã API Hono của giai đoạn thử nghiệm cloud.
+- `apps/api` chứa Worker Hono cho đồng bộ HTTPS tùy chọn.
 - `packages/database` chứa migration PostgreSQL.
 - `packages/contracts` chứa OpenAPI và dữ liệu kiểm thử tổng hợp.
 

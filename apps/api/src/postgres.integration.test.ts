@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import test from 'node:test';
+import test, { after } from 'node:test';
 import { neon } from '@neondatabase/serverless';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
@@ -97,7 +97,6 @@ async function push(token:string,mutations:ReturnType<typeof envelope>[]) {
 }
 
 test('REST, PostgreSQL accounting, two devices, retry, conflict, revocation, tenancy',async()=>{
-  try {
     assert.equal((await request('/ready')).status,200);
     const suffix=randomUUID();
     const a=await session('a-'+suffix+'@example.test');
@@ -192,11 +191,59 @@ test('REST, PostgreSQL accounting, two devices, retry, conflict, revocation, ten
       }
     }
     assert.deepEqual((await ownerQuery(countEntries,[a.userId])).rows,before.rows);
-  } finally {
-    if (seedDatabase) {
-      await Promise.allSettled(issued.map(({userId,deviceId})=>seedDatabase.revoke(userId,deviceId)));
-    }
-    await localRuntime?.end();
-    await owner?.end();
+});
+
+after(async () => {
+  if (seedDatabase) {
+    await Promise.allSettled(issued.map(({userId,deviceId})=>seedDatabase.revoke(userId,deviceId)));
   }
+  await localRuntime?.end();
+  await owner?.end();
+});
+
+test('opening batch rolls back on stale metadata, retries once, and pulls as one event', async () => {
+  const email = `debt-${randomUUID()}@example.test`;
+  const a = await session(email);
+  const b = await session(email);
+  const book = envelope('book', {id:randomUUID(),name:'Nghĩa vụ',created_at:time});
+  const bookId = book.entityId as string;
+  const debt = account(bookId,'payable','Vay');
+  const debtId = debt.entityId as string;
+  const equity = account(bookId,'equity','Vốn đầu kỳ');
+  const equityId = equity.entityId as string;
+  const cash = account(bookId,'cash','Tiền mặt');
+  const cashId = cash.entityId as string;
+  const opening = post(bookId,'opening',180000,debtId,equityId,debtId);
+  const paid = post(bookId,'repay',200000,cashId,debtId,cashId,debtId);
+  assert.ok((await push(a.token,[book,debt,equity,cash,opening,paid]))
+    .every((row: Doc) => row.status==='accepted'));
+
+  const revision = (amount: number) => edit(opening,post(bookId,'opening',amount,debtId,equityId,debtId));
+  const metadata = envelope('account', {...debt.data,revision:2},1);
+  const invalid = envelope('debt_batch',{id:debtId,mutations:[revision(1800000),{...metadata,base:9}]});
+  assert.equal((await push(a.token,[invalid]))[0].status,'conflict');
+  const effective = await ownerQuery('SELECT revision FROM moneyflow.transactions WHERE user_id=$1 AND id=$2',
+    [a.userId, opening.entityId]);
+  assert.equal(effective.rows[0].revision,1);
+  const rejected = envelope('debt_batch',{id:debtId,mutations:[revision(190000),metadata]});
+  assert.equal((await push(a.token,[rejected]))[0].status,'invalid');
+
+  const first = envelope('debt_batch',{id:debtId,mutations:[revision(1800000),metadata]});
+  const competing = envelope('debt_batch',{id:debtId,mutations:[revision(2000000),metadata]});
+  const accepted = (await push(a.token,[first]))[0];
+  assert.equal(accepted.status,'accepted');
+  assert.equal((await push(b.token,[competing]))[0].status,'conflict');
+  assert.deepEqual((await push(a.token,[first]))[0], accepted);
+  const pulled = await (await request('/v1/sync/pull?cursor=6&limit=1','GET',b.token)).json();
+  assert.equal(pulled.cursor,'7');
+  assert.deepEqual(pulled.events,[{cursor:'7',mutation:first}]);
+  const summary = await ownerQuery(`SELECT a.kind, sum(e.debit-e.credit)::text AS balance
+    FROM moneyflow.ledger_entries e JOIN moneyflow.accounts a
+      ON (a.user_id,a.id)=(e.user_id,e.account_id)
+    WHERE e.user_id=$1 GROUP BY a.kind ORDER BY a.kind`, [a.userId]);
+  assert.deepEqual(summary.rows,[
+    {kind:'cash',balance:'-200000'},
+    {kind:'equity',balance:'1800000'},
+    {kind:'payable',balance:'-1600000'},
+  ]);
 });
