@@ -1,27 +1,51 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { neon } from '@neondatabase/serverless';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
-import { database } from './database.ts';
-import { createApp } from './index.ts';
+import { database, workerDatabase } from './database.ts';
+import { createApp, digest } from './index.ts';
 
 const { Pool } = pg;
 const url=process.env.TEST_DATABASE_URL;
 const runtime=process.env.TEST_RUNTIME_DATABASE_URL;
 if (!url || !runtime) throw new Error('Set disposable PostgreSQL integration URLs.');
-const owner = new Pool({connectionString:url});
-const runtimePool = new Pool({connectionString:runtime});
-const driver=drizzle(runtimePool);
-const db=database(async query=>(await driver.execute(query)).rows as never[]);
-const app=createApp({database:()=>db,log:()=>{},
+const useNeonHttp = process.env.TEST_DATABASE_TRANSPORT === 'neon-http';
+if (useNeonHttp && new URL(runtime).username !== 'moneyflow_qa_runtime') {
+  throw new Error('Neon integration requires the restricted role on a disposable QA branch.');
+}
+const deployedWorker = process.env.TEST_DEPLOYED_WORKER_URL
+  ? new URL(process.env.TEST_DEPLOYED_WORKER_URL)
+  : undefined;
+if (deployedWorker && (!useNeonHttp || deployedWorker.protocol !== 'https:' ||
+    !/^moneyflow-api-qa\.[a-z0-9-]+\.workers\.dev$/i.test(deployedWorker.hostname))) {
+  throw new Error('Deployed integration requires the MoneyFlow QA Worker and QA database.');
+}
+const seedDatabase = deployedWorker ? workerDatabase(runtime) : undefined;
+const issued: {userId:string,deviceId:string}[] = [];
+const owner = useNeonHttp ? undefined : new Pool({connectionString:url});
+const localRuntime = useNeonHttp ? undefined : new Pool({connectionString:runtime});
+const ownerHttp = useNeonHttp ? neon(url) : undefined;
+const runtimeHttp = useNeonHttp ? neon(runtime) : undefined;
+const pgDriver = localRuntime ? drizzle(localRuntime) : undefined;
+const ownerQuery = async (query:string,params:unknown[] = []) => ownerHttp
+  ? {rows:await ownerHttp.query(query,params)}
+  : owner!.query(query,params);
+const runtimeQuery = async (query:string) => runtimeHttp
+  ? runtimeHttp.query(query)
+  : localRuntime!.query(query);
+
+const app=createApp({
+  ...(pgDriver ? {database:()=>database(async (query)=>(await pgDriver.execute(query)).rows as never[])} : {}),
+  log:()=>{},
   identity:()=>({
     requestCode:async()=>true,
     verify:async(email,code)=>code==='123456' ? email : null
   }),
 });
-const environment={DATABASE_URL:'unused',RATE_KEY:'integration-only'};
+const environment={DATABASE_URL:runtime,RATE_KEY:'integration-only'};
 const time='2026-08-17T00:00:00.000Z';
 const date='2026-08-17';
 type Doc=Record<string,unknown>;
@@ -48,13 +72,20 @@ function edit(original:ReturnType<typeof post>,replacement:ReturnType<typeof pos
     reversal,replacement:replacement.data,replacement_id:replacement.data.id},1);
 }
 async function request(path:string,method='GET',token?:string,payload?:unknown) {
-  return app.request(path,{method,headers:{
+  const options={method,headers:{
     ...(token?{authorization:'Bearer '+token}:{}),
     ...(payload?{'content-type':'application/json'}:{})
-  },...(payload?{body:JSON.stringify(payload)}:{})},environment);
+  },...(payload?{body:JSON.stringify(payload)}:{})};
+  return deployedWorker ? fetch(new URL(path,deployedWorker),options) : app.request(path,options,environment);
 }
 async function session(email:string) {
   const deviceId=randomUUID();
+  if(seedDatabase) {
+    const token=randomBytes(32).toString('hex');
+    const userId=await seedDatabase.createSession(email,deviceId,'Synthetic QA device',await digest(token));
+    issued.push({userId,deviceId});
+    return {token,userId,deviceId};
+  }
   const response=await request('/v1/auth/session','POST',undefined,{email,otp:'123456',deviceId,deviceName:'Test'});
   assert.equal(response.status,201);
   return await response.json() as {token:string,userId:string,deviceId:string};
@@ -112,7 +143,7 @@ test('REST, PostgreSQL accounting, two devices, retry, conflict, revocation, ten
     const rest=await (await request('/v1/sync/pull?cursor='+first.cursor,'GET',b.token)).json();
     assert.equal(rest.events.length,batch.length-3);
     assert.equal(rest.hasMore,false);
-    const amounts=await owner.query(`SELECT a.kind,sum(e.debit-e.credit)::text AS amount
+    const amounts=await ownerQuery(`SELECT a.kind,sum(e.debit-e.credit)::text AS amount
       FROM moneyflow.ledger_entries e JOIN moneyflow.accounts a
         ON (a.id,a.user_id)=(e.account_id,e.user_id)
       WHERE e.user_id=$1 GROUP BY a.kind`,[a.userId]);
@@ -128,7 +159,7 @@ test('REST, PostgreSQL accounting, two devices, retry, conflict, revocation, ten
     const conflict = editA[0].status==='conflict' ? editA[0] : editB[0];
     const winner = editA[0].status==='accepted' ? firstEdit : secondEdit;
     assert.deepEqual(conflict.current,winner.data.replacement);
-    assert.equal((await owner.query("SELECT count(*)::int AS n FROM moneyflow.transactions WHERE user_id=$1 AND reversal_of=$2",
+    assert.equal((await ownerQuery("SELECT count(*)::int AS n FROM moneyflow.transactions WHERE user_id=$1 AND reversal_of=$2",
       [a.userId,original.data.id])).rows[0].n,1);
     const newBook=envelope('book',{id:randomUUID(),name:'Other book',created_at:time});
     const otherCash=account(id(newBook),'cash','Other cash');
@@ -142,21 +173,30 @@ test('REST, PostgreSQL accounting, two devices, retry, conflict, revocation, ten
     assert.equal((await request('/v1/devices','GET',b.token)).status,200);
     await request('/v1/devices/'+b.deviceId,'DELETE',a.token);
     assert.equal((await request('/v1/devices','GET',b.token)).status,401);
-    await assert.rejects(runtimePool.query('SELECT * FROM moneyflow.ledger_entries'),/permission denied/);
-    const before=await owner.query('SELECT count(*)::int AS n FROM moneyflow.ledger_entries WHERE user_id=$1',[a.userId]);
-    const invalidLedger=await owner.connect();
-    try {
-      await invalidLedger.query('BEGIN');
-      await invalidLedger.query(`INSERT INTO moneyflow.transactions(user_id,id,book_id,business_date,created_at,revision,data)
-        VALUES($1,$2,$3,$4,$5,1,'{}')`,[a.userId,randomUUID(),bookId,date,time]);
-      await assert.rejects(invalidLedger.query('COMMIT'),/unbalanced/);
-    } finally {
-      invalidLedger.release();
+    await assert.rejects(runtimeQuery('SELECT * FROM moneyflow.ledger_entries'),/permission denied/);
+    const countEntries = 'SELECT count(*)::int AS n FROM moneyflow.ledger_entries WHERE user_id=$1';
+    const before=await ownerQuery(countEntries,[a.userId]);
+    const invalidPosting=`INSERT INTO moneyflow.transactions(user_id,id,book_id,business_date,created_at,revision,data)
+      VALUES($1,$2,$3,$4,$5,1,'{}')`;
+    const invalidValues=[a.userId,randomUUID(),bookId,date,time];
+    if (ownerHttp) {
+      await assert.rejects(ownerHttp.transaction([ownerHttp.query(invalidPosting,invalidValues)]),/unbalanced/);
+    } else {
+      const invalidLedger=await owner!.connect();
+      try {
+        await invalidLedger.query('BEGIN');
+        await invalidLedger.query(invalidPosting,invalidValues);
+        await assert.rejects(invalidLedger.query('COMMIT'),/unbalanced/);
+      } finally {
+        invalidLedger.release();
+      }
     }
-    assert.deepEqual((await owner.query('SELECT count(*)::int AS n FROM moneyflow.ledger_entries WHERE user_id=$1',
-      [a.userId])).rows,before.rows);
+    assert.deepEqual((await ownerQuery(countEntries,[a.userId])).rows,before.rows);
   } finally {
-    await runtimePool.end();
-    await owner.end();
+    if (seedDatabase) {
+      await Promise.allSettled(issued.map(({userId,deviceId})=>seedDatabase.revoke(userId,deviceId)));
+    }
+    await localRuntime?.end();
+    await owner?.end();
   }
 });

@@ -9,4 +9,4 @@
 
 ## Giới hạn và phép thử
 
-Đã thử retry và hai thiết bị trên REST với PostgreSQL thật, và replay nhiều trang trên SQLite. Việc xây lại working database quét journal khi có thay đổi. Cần đo trên lịch sử nhiều năm và thử cài lại, mất mạng giữa request, hết hạn phiên và hòa giải trên hai thiết bị qua Worker thật.
+Đã thử retry, xung đột, phân trang, thu hồi và cô lập dữ liệu trên PostgreSQL cục bộ, driver Neon HTTP và tuyến HTTPS của Worker QA kết nối nhánh Neon QA. Các lượt QA dùng phiên thiết bị tổng hợp. SQLite đã qua kiểm thử phát lại nhiều trang. Việc xây lại working database quét journal khi có thay đổi. Cần đo trên lịch sử nhiều năm và thử cài lại, mất mạng giữa request, hết hạn phiên và hòa giải trên hai thiết bị qua Worker thật.
