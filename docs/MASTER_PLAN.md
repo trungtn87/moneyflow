@@ -10,4 +10,4 @@
 | 5 | Báo cáo, nhập xuất, sao lưu và UX | Đối soát ledger và nghiệm thu giao diện |
 | 6 | Bảo mật, widget, E2E, APK và AAB | Cài đặt và sử dụng trên Android |
 
-Trạng thái và bằng chứng được duy trì trong [PROJECT_STATUS](PROJECT_STATUS.md).
+Gate 1 đã đạt fixture tài chính VND trên SQLite và PostgreSQL. Phase 3 đã triển khai Neon và Worker, với nghiệm thu OTP thật và đồng bộ hai thiết bị còn mở. Phase 6 đã tạo APK và AAB nghiệm thu ARM64. Tiến độ theo gate, trạng thái từng module và các phép thử còn mở nằm trong [PROJECT_STATUS](PROJECT_STATUS.md).
