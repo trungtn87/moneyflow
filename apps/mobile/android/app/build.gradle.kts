@@ -22,9 +22,15 @@ android {
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = maxOf(24, flutter.minSdkVersion)
         targetSdk = flutter.targetSdkVersion
-        if (providers.gradleProperty("target-platform").orNull == "android-arm64" &&
-            !providers.gradleProperty("split-per-abi").isPresent) {
-            ndk.abiFilters.add("arm64-v8a")
+        if (providers.gradleProperty("split-per-abi").orNull != "true") {
+            val flutterAbis = mapOf(
+                "android-arm" to "armeabi-v7a",
+                "android-arm64" to "arm64-v8a",
+                "android-x64" to "x86_64",
+            )
+            val targets = providers.gradleProperty("target-platform").orNull?.split(",")
+                ?: flutterAbis.keys.toList()
+            ndk.abiFilters.addAll(targets.map { flutterAbis.getValue(it) })
         }
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
