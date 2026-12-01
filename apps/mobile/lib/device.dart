@@ -462,7 +462,10 @@ Future<void> requestNotificationPermission() async {
 
 Future<void> updateDeviceSurfaces(MoneyStore store) async {
   final rules = await store.items('recurring');
-  final details = await store.items('account_details');
+  final details = outstandingDueDetails(
+    await store.accounts(),
+    await store.items('account_details'),
+  );
   if (defaultTargetPlatform == TargetPlatform.android) {
     final hide = await store.setting('widget_show') != 'yes';
     final summary = hide ? null : FinancialSummary(await store.totals());

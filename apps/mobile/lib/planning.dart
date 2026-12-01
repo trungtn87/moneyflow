@@ -88,19 +88,26 @@ Future<int> generateDue(MoneyStore store, {required String through}) async {
 String nextDue(DataRowMap rule) =>
     occurrenceDates(rule, today, shiftDate(today, 370)).firstOrNull ?? '';
 
-int expectedMoneyFlow(DataRowMap rule) =>
-    switch (Operation.values.byName(rule['operation'] as String)) {
-      Operation.income ||
-      Operation.borrow ||
-      Operation.collect ||
-      Operation.lendingInterest => rule['amount'] as int,
-      Operation.expense ||
-      Operation.repay ||
-      Operation.borrowingInterest ||
-      Operation.lend ||
-      Operation.payCard => -(rule['amount'] as int),
-      _ => 0,
-    };
+int expectedMoneyFlow(DataRowMap rule, {AccountKind? source}) {
+  final operation = Operation.values.byName(rule['operation'] as String);
+  if (source == AccountKind.card &&
+      (operation == Operation.expense || operation == Operation.refund)) {
+    return 0;
+  }
+  return switch (operation) {
+    Operation.income ||
+    Operation.borrow ||
+    Operation.collect ||
+    Operation.lendingInterest ||
+    Operation.refund => rule['amount'] as int,
+    Operation.expense ||
+    Operation.repay ||
+    Operation.borrowingInterest ||
+    Operation.lend ||
+    Operation.payCard => -(rule['amount'] as int),
+    _ => 0,
+  };
+}
 
 const areaNames = {
   'budget': 'Ngân sách',
@@ -211,7 +218,13 @@ class PlanningPage extends ConsumerWidget {
               ),
             if (area == 'recurring') ...[
               DueList(
-                items: [...workspace.recurring, ...workspace.details],
+                items: [
+                  ...workspace.recurring,
+                  ...outstandingDueDetails(
+                    workspace.accounts,
+                    workspace.details,
+                  ),
+                ],
                 limit: 20,
               ),
               const SectionLabel('Lịch định kỳ'),
@@ -399,6 +412,26 @@ Future<(int, int)> _budgetData(
   }
 
   return (await value(from, until), await value(previous, from));
+}
+
+List<DataRowMap> outstandingDueDetails(
+  Iterable<DataRowMap> accounts,
+  Iterable<DataRowMap> details,
+) {
+  final outstanding = <String>{
+    for (final account in accounts)
+      if (account['archived'] == 0 &&
+          switch (kind(account)) {
+            AccountKind.receivable => (account['balance'] as int) > 0,
+            AccountKind.payable ||
+            AccountKind.card => (account['balance'] as int) < 0,
+            _ => false,
+          })
+        rowId(account),
+  };
+  return details
+      .where((detail) => outstanding.contains(rowId(detail)))
+      .toList();
 }
 
 class DueList extends StatelessWidget {

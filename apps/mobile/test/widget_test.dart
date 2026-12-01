@@ -115,6 +115,49 @@ void main() {
       0.85,
     );
   });
+  testWidgets('composition lists a net refund with its negative value', (
+    tester,
+  ) async {
+    final store = MoneyStore.memory();
+    addTearDown(store.close);
+    final book = await tester.runAsync(() async {
+      await store.addBook('Cá nhân');
+      final id = (await store.books()).single['id'] as String;
+      final cash = await store.addAccount(id, 'Tiền mặt', AccountKind.cash);
+      await store.record(
+        Operation.expense,
+        50,
+        cash,
+        category: 'Ăn uống',
+        date: '2026-02-10',
+      );
+      await store.record(
+        Operation.refund,
+        120,
+        cash,
+        category: 'Ăn uống',
+        date: '2026-02-11',
+      );
+      return id;
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [storeProvider.overrideWithValue(store)],
+        child: MaterialApp(
+          home: Scaffold(
+            body: ExpenseChart(book: book, period: '2026-02'),
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(
+      () async => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('-70 ₫'), findsOneWidget);
+    expect(find.text('Ăn uống'), findsOneWidget);
+    expect(find.text('Chưa có chi tiêu trong kỳ.'), findsNothing);
+  });
 }
 
 extension on TestFlutterView {

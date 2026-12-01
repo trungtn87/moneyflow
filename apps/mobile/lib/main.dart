@@ -670,7 +670,12 @@ class _DashboardState extends ConsumerState<Dashboard> {
               child: const Text('Xem lịch'),
             ),
           ),
-          DueList(items: [...workspace.recurring, ...workspace.details]),
+          DueList(
+            items: [
+              ...workspace.recurring,
+              ...outstandingDueDetails(workspace.accounts, workspace.details),
+            ],
+          ),
         ],
         'recent': [
           SectionLabel(
@@ -2421,22 +2426,12 @@ class ExpenseChart extends ConsumerWidget {
             until: nextMonth(period),
           ),
       builder: (context, snap) {
-        final rows =
-            (snap.data ?? [])
-                .where(
-                  (row) =>
-                      row['kind'] == (income ? 'income' : 'expense') &&
-                      (income
-                              ? -(row['amount'] as int)
-                              : (row['amount'] as int)) >
-                          0,
-                )
-                .toList()
-              ..sort(
-                (a, b) => (b['amount'] as int).abs().compareTo(
-                  (a['amount'] as int).abs(),
-                ),
-              );
+        final type = income ? ReportEntries.income : ReportEntries.expense;
+        final rows = [
+          for (final row in snap.data ?? <DataRowMap>[])
+            if (row['kind'] == type.name && row['amount'] != 0)
+              (row: row, amount: (income ? -1 : 1) * (row['amount'] as int)),
+        ]..sort((a, b) => b.amount.compareTo(a.amount));
         if (rows.isEmpty) {
           return Panel(
             child: Text(
@@ -2448,12 +2443,13 @@ class ExpenseChart extends ConsumerWidget {
             ),
           );
         }
-        void drillDown(int index) {
-          if (index < 0 || index >= rows.length) return;
+        final positives = rows.where((row) => row.amount > 0).toList();
+        void drillDown(DataRowMap row) {
           Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => HistoryPage(
-                category: rowId(rows[index]),
+                category: rowId(row),
+                report: type,
                 from: monthStart(period),
                 until: nextMonth(period),
               ),
@@ -2464,48 +2460,53 @@ class ExpenseChart extends ConsumerWidget {
         return Panel(
           child: Column(
             children: [
-              SizedBox(
-                height: 154,
-                child: PieChart(
-                  PieChartData(
-                    centerSpaceRadius: 46,
-                    sectionsSpace: 3,
-                    pieTouchData: PieTouchData(
-                      touchCallback: (event, result) {
-                        if (event is FlTapUpEvent) {
-                          drillDown(
-                            result?.touchedSection?.touchedSectionIndex ?? -1,
-                          );
-                        }
-                      },
+              if (positives.isNotEmpty)
+                SizedBox(
+                  height: 154,
+                  child: PieChart(
+                    PieChartData(
+                      centerSpaceRadius: 46,
+                      sectionsSpace: 3,
+                      pieTouchData: PieTouchData(
+                        touchCallback: (event, result) {
+                          final i =
+                              result?.touchedSection?.touchedSectionIndex ?? -1;
+                          if (event is FlTapUpEvent &&
+                              i >= 0 &&
+                              i < positives.length) {
+                            drillDown(positives[i].row);
+                          }
+                        },
+                      ),
+                      sections: [
+                        for (var i = 0; i < positives.length; i++)
+                          PieChartSectionData(
+                            color: chartPalette[i % chartPalette.length],
+                            value: positives[i].amount.toDouble(),
+                            radius: 22,
+                            showTitle: false,
+                          ),
+                      ],
                     ),
-                    sections: [
-                      for (var i = 0; i < rows.length; i++)
-                        PieChartSectionData(
-                          color: chartPalette[i % chartPalette.length],
-                          value: (rows[i]['amount'] as int).abs().toDouble(),
-                          radius: 22,
-                          showTitle: false,
-                        ),
-                    ],
                   ),
                 ),
-              ),
               for (var i = 0; i < rows.length; i++)
                 InkWell(
-                  onTap: () => drillDown(i),
+                  onTap: () => drillDown(rows[i].row),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 5),
                     child: Row(
                       children: [
                         Icon(
                           Icons.circle,
-                          color: chartPalette[i % chartPalette.length],
+                          color: i < positives.length
+                              ? chartPalette[i % chartPalette.length]
+                              : Theme.of(context).colorScheme.onSurfaceVariant,
                           size: 10,
                         ),
                         const SizedBox(width: 8),
-                        Expanded(child: Text(rowName(rows[i]))),
-                        AmountText((rows[i]['amount'] as int).abs()),
+                        Expanded(child: Text(rowName(rows[i].row))),
+                        AmountText(rows[i].amount),
                       ],
                     ),
                   ),

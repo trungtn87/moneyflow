@@ -227,4 +227,53 @@ void main() {
     expect(schedule.map((row) => row.principal), [334, 333, 333]);
     expect(schedule.map((row) => row.interest), [10, 7, 3]);
   });
+  test(
+    'cash forecast includes card settlement once and preserves refund sign',
+    () {
+      final charge = {'operation': 'expense', 'amount': 1000};
+      final refund = {'operation': 'refund', 'amount': 200};
+      final payment = {'operation': 'payCard', 'amount': 800};
+      expect(expectedMoneyFlow(charge, source: AccountKind.card), 0);
+      expect(expectedMoneyFlow(refund, source: AccountKind.card), 0);
+      expect(expectedMoneyFlow(payment, source: AccountKind.bank), -800);
+      expect(expectedMoneyFlow(refund, source: AccountKind.bank), 200);
+    },
+  );
+  test('settling debt removes its due date from account reminders', () async {
+    final store = MoneyStore.memory();
+    addTearDown(store.close);
+    await store.addBook('Cá nhân');
+    final book = (await store.books()).single['id'] as String;
+    final bank = await store.addAccount(
+      book,
+      'Ngân hàng',
+      AccountKind.bank,
+      initial: 1000,
+    );
+    final debt = await store.addAccount(
+      book,
+      'Khoản vay',
+      AccountKind.payable,
+      initial: 200,
+      details: {'name': 'Khoản vay', 'due': '2027-01-31'},
+    );
+    final details = await store.items('account_details');
+    expect(
+      outstandingDueDetails(
+        await store.accounts(),
+        details,
+      ).map((row) => row['id']),
+      [debt],
+    );
+    await store.record(Operation.repay, 50, bank, counterpart: debt);
+    expect(
+      outstandingDueDetails(
+        await store.accounts(),
+        details,
+      ).map((row) => row['id']),
+      [debt],
+    );
+    await store.record(Operation.repay, 150, bank, counterpart: debt);
+    expect(outstandingDueDetails(await store.accounts(), details), isEmpty);
+  });
 }
