@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moneyflow/finance.dart';
 import 'package:moneyflow/main.dart';
+import 'package:moneyflow/planning.dart';
 import 'package:moneyflow/store.dart';
 
 void main() {
@@ -49,6 +50,71 @@ void main() {
       expect(find.byIcon(Icons.add), findsOneWidget);
     },
   );
+  testWidgets('budget uses one book and compares monthly ledger expenses', (
+    tester,
+  ) async {
+    final store = MoneyStore.memory();
+    addTearDown(store.close);
+    final budgets = await tester.runAsync(() async {
+      await store.addBook('Cá nhân');
+      final book = (await store.books()).single['id'] as String;
+      final account = await store.addAccount(
+        book,
+        'Tiền mặt',
+        AccountKind.cash,
+      );
+      await store.record(
+        Operation.expense,
+        85,
+        account,
+        category: 'Ăn uống',
+        date: '2026-02-10',
+      );
+      await store.record(
+        Operation.expense,
+        40,
+        account,
+        category: 'Ăn uống',
+        date: '2026-01-10',
+      );
+      await store.record(
+        Operation.expense,
+        90,
+        account,
+        category: 'Di chuyển',
+        date: '2026-02-11',
+      );
+      await store.saveItem('budget', book, {
+        'name': 'Ăn uống',
+        'target': 100,
+        'monthly': true,
+        'category': 'Ăn uống',
+      });
+      return store.items('budget', book);
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [storeProvider.overrideWithValue(store)],
+        child: MaterialApp(
+          home: Scaffold(
+            body: BudgetList(items: budgets!, period: '2026-02'),
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(
+      () async => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('15 ₫'), findsOneWidget);
+    expect(find.text('40 ₫'), findsOneWidget);
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      0.85,
+    );
+  });
 }
 
 extension on TestFlutterView {

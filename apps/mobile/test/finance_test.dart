@@ -177,4 +177,36 @@ void main() {
   test('business day uses UTC +07 across a year boundary', () {
     expect(businessDate(DateTime.parse('2025-12-31T17:00:00Z')), '2026-01-01');
   });
+  test(
+    'partial asset purchase and sale preserve exact quantity and realized gain',
+    () async {
+      final source = await store.addAccount(
+        book,
+        'Tiền',
+        AccountKind.cash,
+        initial: 1000,
+      );
+      final asset = await store.addAccount(book, 'Vàng', AccountKind.asset);
+      await store.record(
+        Operation.buyAsset,
+        200,
+        source,
+        counterpart: asset,
+        assetUnits: parseAssetUnits('1,25'),
+      );
+      final sale = await store.record(
+        Operation.sellAsset,
+        90,
+        source,
+        counterpart: asset,
+        assetUnits: parseAssetUnits('0.375'),
+        carryingValue: 60,
+      );
+      expect(await store.assetActivity(asset), (parseAssetUnits('0.875'), 30));
+      expect(FinancialSummary(await store.totals()).netWorth, 1030);
+      await store.revise(sale);
+      expect(await store.assetActivity(asset), (parseAssetUnits('1.25'), 0));
+      expect(FinancialSummary(await store.totals()).netWorth, 1000);
+    },
+  );
 }

@@ -241,6 +241,7 @@ class MoneyStore extends GeneratedDatabase {
     String note = '',
     String? date,
     String businessTime = '',
+    int assetUnits = 0,
     String? id,
     String? occurrence,
     List<({String name, int amount})> splits = const [],
@@ -258,6 +259,7 @@ class MoneyStore extends GeneratedDatabase {
       note: note,
       date: date,
       businessTime: businessTime,
+      assetUnits: assetUnits,
       id: id,
       occurrence: occurrence,
       splits: splits,
@@ -312,6 +314,7 @@ class MoneyStore extends GeneratedDatabase {
     String note = '',
     String? date,
     String businessTime = '',
+    int assetUnits = 0,
     String? id,
     String? occurrence,
     List<({String name, int amount})> splits = const [],
@@ -346,6 +349,13 @@ class MoneyStore extends GeneratedDatabase {
       throw ArgumentError(
         'Ghi chú, danh mục, nhãn hoặc giờ giao dịch không hợp lệ.',
       );
+    }
+    if (assetUnits < 0 ||
+        assetUnits > maxPosting ||
+        (assetUnits != 0 &&
+            type != Operation.buyAsset &&
+            type != Operation.sellAsset)) {
+      throw ArgumentError('Số lượng chỉ áp dụng cho mua hoặc bán tài sản.');
     }
     final src = await _account(source);
     final book = src.bookId;
@@ -423,6 +433,7 @@ class MoneyStore extends GeneratedDatabase {
       occurrence: occurrence,
       inputAmount: amount,
       businessTime: businessTime,
+      assetUnits: assetUnits,
       inputSplits: [
         for (final s in splits) {'name': s.name, 'amount': s.amount},
       ],
@@ -448,6 +459,7 @@ class MoneyStore extends GeneratedDatabase {
     List<String> tags = const [],
     bool fixed = false,
     int? inputAmount,
+    int assetUnits = 0,
     String businessTime = '',
     List<DataRowMap> inputSplits = const [],
   }) async {
@@ -490,6 +502,7 @@ class MoneyStore extends GeneratedDatabase {
         'splits': inputSplits,
         'fee': fee?.amount ?? 0,
         'carryingValue': carryingValue,
+        if (assetUnits != 0) 'assetUnits': assetUnits,
         if (businessTime.isNotEmpty) 'businessTime': businessTime,
       }),
     };
@@ -596,6 +609,7 @@ class MoneyStore extends GeneratedDatabase {
         fee: input['fee'] as int,
         carryingValue: input['carryingValue'] as int?,
         businessTime: input['businessTime'] as String? ?? '',
+        assetUnits: input['assetUnits'] as int? ?? 0,
       );
       final queued = (await rows(
         'SELECT payload FROM outbox WHERE entity=? AND entity_id=?',
@@ -698,6 +712,27 @@ class MoneyStore extends GeneratedDatabase {
       [from, until, ?book],
     );
     return (result.single['fixed'] as int, result.single['variable'] as int);
+  }
+
+  Future<(int, int)> assetActivity(String id) async {
+    final changes = await rows(
+      r"""
+      SELECT COALESCE(SUM(CASE WHEN operation='buyAsset' THEN COALESCE(json_extract(input,'$.assetUnits'),0)
+        ELSE -COALESCE(json_extract(input,'$.assetUnits'),0) END),0) AS units
+      FROM transactions WHERE counterpart_id=? AND operation IN ('buyAsset','sellAsset')
+        AND revision=1 AND reversal_of IS NULL
+    """,
+      [id],
+    );
+    final realized = await rows(
+      """
+      SELECT COALESCE(SUM(e.credit-e.debit),0) AS gain
+      FROM entries e JOIN accounts a ON a.id=e.account_id JOIN transactions t ON t.id=e.transaction_id
+      WHERE t.counterpart_id=? AND t.operation='sellAsset' AND a.kind IN ('income','expense')
+    """,
+      [id],
+    );
+    return (changes.single['units'] as int, realized.single['gain'] as int);
   }
 
   Future<(int, int)> debtActivity(String account, AccountKind type) async {

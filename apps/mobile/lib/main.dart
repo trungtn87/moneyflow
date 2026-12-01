@@ -1107,7 +1107,7 @@ Future<void> editAccountDialog(
                   onChanged: (v) => set(() => assetType = v!),
                 ),
                 PaddedField(
-                  label: 'Số lượng',
+                  label: 'Số lượng ban đầu',
                   initial: quantity,
                   onChanged: (v) => quantity = v.trim(),
                 ),
@@ -1230,6 +1230,9 @@ Future<void> editAccountDialog(
                     }
                     set(() => saving = true);
                     try {
+                      if (type == AccountKind.asset) {
+                        parseAssetUnits(quantity);
+                      }
                       final details = <String, dynamic>{
                         if (assets || debts || type == AccountKind.card) ...{
                           'name': name,
@@ -1413,6 +1416,27 @@ Future<void> showAccount(
                 ),
             ],
           ),
+          if (detail != null && accountKind == AccountKind.asset)
+            FutureBuilder(
+              future: store.assetActivity(rowId(account)),
+              builder: (context, snapshot) {
+                if (snapshot.data == null) return const SizedBox.shrink();
+                final (delta, gain) = snapshot.data!;
+                final opening = parseAssetUnits(
+                  detail['quantity'] as String? ?? '',
+                );
+                return Column(
+                  children: [
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Số lượng hiện tại'),
+                      trailing: Text(formatAssetUnits(opening + delta)),
+                    ),
+                    _BalanceLine('Lãi lỗ đã thực hiện', gain),
+                  ],
+                );
+              },
+            ),
           if (detail != null)
             DebtSchedule(account: account, detail: detail, store: store),
           const SectionLabel('Lịch sử giao dịch'),
@@ -1549,6 +1573,7 @@ class _EntryPageState extends ConsumerState<EntryPage> {
   String note = '', date = today, tags = '', splitInput = '', businessTime = '';
   int fee = 0;
   int? cost;
+  String assetQuantity = '';
   bool saving = false, more = false, fixed = false, loaded = false;
   String? error;
 
@@ -1594,6 +1619,8 @@ class _EntryPageState extends ConsumerState<EntryPage> {
     tags = (jsonDecode(draft['tags'] as String) as List).join(', ');
     fixed = draft['fixed'] == 1;
     fee = parameters['fee'] as int;
+    final units = parameters['assetUnits'] as int? ?? 0;
+    assetQuantity = units == 0 ? '' : formatAssetUnits(units);
     cost = parameters['carryingValue'] as int?;
     businessTime = parameters['businessTime'] as String? ?? '';
     splitInput = (parameters['splits'] as List)
@@ -1645,6 +1672,7 @@ class _EntryPageState extends ConsumerState<EntryPage> {
         date: date,
         note: note,
         businessTime: businessTime,
+        assetUnits: parseAssetUnits(assetQuantity),
         tags: tags
             .split(',')
             .map((t) => t.trim())
@@ -1827,6 +1855,14 @@ class _EntryPageState extends ConsumerState<EntryPage> {
                     (rowId(a), '${rowName(a)} · ${a['book_name']}'),
                 ],
                 onChanged: (v) => setState(() => counterpart = v),
+              ),
+            if (operation == Operation.buyAsset ||
+                operation == Operation.sellAsset)
+              PaddedField(
+                key: ValueKey((operation, source, counterpart)),
+                label: 'Số lượng giao dịch (tùy chọn)',
+                initial: assetQuantity,
+                onChanged: (value) => assetQuantity = value,
               ),
             if (usesCategory(operation)) ...[
               const Text(

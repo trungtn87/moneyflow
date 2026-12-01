@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moneyflow/backup.dart';
 import 'package:moneyflow/finance.dart';
+import 'package:moneyflow/insights.dart';
 import 'package:moneyflow/planning.dart';
 import 'package:moneyflow/store.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -170,5 +171,21 @@ void main() {
     );
     expect(await store.importRecords(preview.valid), 1);
     expect(await store.importRecords(preview.valid), 0);
+  });
+  test('monthly installment estimates allocate all principal without rounding loss', () {
+    final schedule = installmentPlan(
+      firstDue: '2024-01-31',
+      principal: 1000,
+      periods: 3,
+      basisPoints: 1200,
+      method: 'Dư nợ giảm dần',
+    );
+    expect(schedule.map((row) => row.date), [
+      '2024-01-31',
+      '2024-02-29',
+      '2024-03-31',
+    ]);
+    expect(schedule.map((row) => row.principal), [334, 333, 333]);
+    expect(schedule.map((row) => row.interest), [10, 7, 3]);
   });
 }

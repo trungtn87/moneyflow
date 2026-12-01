@@ -203,3 +203,32 @@ class FinancialSummary {
   int get liabilities => payable + cards;
   int get netWorth => money + assets + receivable - liabilities;
 }
+
+const assetUnitScale = 100000000;
+
+int parseAssetUnits(String quantity) {
+  final text = quantity.trim();
+  if (text.isEmpty) return 0;
+  final parts = text.replaceAll(',', '.').split('.');
+  if (!RegExp(r'^\d+(?:[.,]\d{1,8})?$').hasMatch(text)) {
+    throw ArgumentError('Nhập số lượng với tối đa 8 chữ số thập phân.');
+  }
+  final whole = BigInt.parse(parts.first) * BigInt.from(assetUnitScale);
+  final fraction = parts.length == 1
+      ? BigInt.zero
+      : BigInt.parse(parts.last.padRight(8, '0'));
+  final units = whole + fraction;
+  if (units > BigInt.from(maxPosting)) {
+    throw ArgumentError('Số lượng vượt giới hạn ghi sổ.');
+  }
+  return units.toInt();
+}
+
+String formatAssetUnits(int units) {
+  final value = units.abs();
+  final fraction = (value % assetUnitScale)
+      .toString()
+      .padLeft(8, '0')
+      .replaceFirst(RegExp(r'0+$'), '');
+  return '${units < 0 ? '-' : ''}${value ~/ assetUnitScale}${fraction.isEmpty ? '' : ',$fraction'}';
+}

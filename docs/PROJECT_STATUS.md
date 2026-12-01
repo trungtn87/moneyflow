@@ -14,7 +14,7 @@
 
 - Nghiệp vụ v1 ghi VND. Trình bày tài sản ngoại tệ hoặc đầu tư dùng giá trị quy đổi VND do người dùng nhập.
 - Hồ sơ thẻ có sao kê thủ công. Lịch trả góp chủ yếu dựa trên gốc, lãi suất theo điểm cơ bản và ngày kỳ đầu.
-- Số lượng tài sản lưu trong hồ sơ. Khi mua hoặc bán một phần, người dùng nhập giá vốn VND và cập nhật số lượng hồ sơ nếu cần.
+- Số lượng tài sản dùng số nguyên theo đơn vị 10⁻⁸. Khi bán một phần, người dùng nhập giá vốn VND cho phần đã bán.
 - Dự báo 7, 30 và 90 ngày dựa trên các khoản định kỳ được cấu hình.
 - Tự động ghi định kỳ khi mở app hoặc app quay lại foreground. Các thông báo đến hạn dùng scheduler hệ điều hành.
 - Khôi phục file yêu cầu dữ liệu trống. CSV nhập thu nhập và chi tiêu. Dữ liệu sao lưu giữ sổ cái, kế hoạch và lịch sử ghi sổ.

@@ -7,3 +7,5 @@ File .mfbackup chứa `format`, salt 16 byte, nonce 12 byte, ciphertext và MAC 
 Khôi phục yêu cầu bộ dữ liệu trống và phát lại trong một transaction. Nếu một mutation sai, toàn bộ lần khôi phục rollback.
 
 CSV UTF-8 gồm `date,operation,amount,account_id,category,note,id`. Nhập hỗ trợ thu nhập và chi tiêu với tài khoản UUID đã tồn tại. Các dòng trùng theo UUID hoặc nội dung chuẩn hóa được loại ở phần xem trước.
+
+Dùng `node scripts/check-backup.mjs FILE` để kiểm tra checksum và đếm sự kiện trước khi khôi phục. Với .mfbackup, lấy mật khẩu từ biến môi trường `MONEYFLOW_BACKUP_PASSPHRASE`. Hãy khôi phục trong app để áp dụng kiểm tra tham chiếu và ghi sổ.
