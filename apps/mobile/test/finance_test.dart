@@ -1,0 +1,180 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:moneyflow/finance.dart';
+import 'package:moneyflow/store.dart';
+
+void main() {
+  late MoneyStore store;
+  late String book;
+  setUp(() async {
+    store = MoneyStore.memory();
+    await store.addBook('Kiểm thử');
+    book = (await store.books()).single['id'] as String;
+  });
+  tearDown(() => store.close());
+
+  test(
+    'Vietnam VND acceptance totals reconcile with immutable entries',
+    () async {
+      final fixture = jsonDecode(
+        File('../../packages/contracts/fixtures/vietnam-ledger.json')
+            .readAsStringSync(),
+      );
+      final accounts = {
+        'cash': await store.addAccount(
+          book,
+          'Tiền mặt',
+          AccountKind.cash,
+          initial: fixture['opening']['cash'],
+        ),
+        'bank': await store.addAccount(
+          book,
+          'Ngân hàng',
+          AccountKind.bank,
+          initial: fixture['opening']['bank'],
+        ),
+        'payable': await store.addAccount(
+          book,
+          'Phải trả',
+          AccountKind.payable,
+        ),
+        'receivable': await store.addAccount(
+          book,
+          'Phải thu',
+          AccountKind.receivable,
+        ),
+      };
+      for (final op in fixture['operations']) {
+        await store.record(
+          Operation.values.byName(op[0]),
+          op[1],
+          accounts[op[2]]!,
+          counterpart: accounts[op[3]],
+        );
+      }
+      final result = FinancialSummary(await store.totals());
+      expect({
+        'money': result.money,
+        'receivable': result.receivable,
+        'payable': result.payable,
+        'netWorth': result.netWorth,
+        'income': result.income,
+        'expense': result.expense,
+      }, fixture['expected']);
+      expect(
+        await store.rows(
+          'SELECT transaction_id FROM entries GROUP BY transaction_id HAVING SUM(debit-credit)<>0',
+        ),
+        isEmpty,
+      );
+    },
+  );
+
+  test('card purchase and payment charge an expense once', () async {
+    final cash = await store.addAccount(
+      book,
+      'Ngân hàng',
+      AccountKind.bank,
+      initial: 500,
+    );
+    final card = await store.addAccount(book, 'Thẻ', AccountKind.card);
+    await store.record(Operation.expense, 300, card);
+    await store.record(Operation.payCard, 200, cash, counterpart: card);
+    final result = FinancialSummary(await store.totals());
+    expect(
+      (result.money, result.cards, result.expense, result.netWorth),
+      (300, 100, 300, 200),
+    );
+  });
+
+  test(
+    'cross-book transfer and fee reconcile; reversal preserves original month',
+    () async {
+      await store.addBook('Gia đình');
+      final books = await store.books();
+      final other = books.firstWhere((b) => b['id'] != book)['id'] as String;
+      final cash = await store.addAccount(
+        book,
+        'Tiền',
+        AccountKind.cash,
+        initial: 500,
+      );
+      final bank = await store.addAccount(other, 'Ngân hàng', AccountKind.bank);
+      final tx = await store.record(
+        Operation.transfer,
+        100,
+        cash,
+        counterpart: bank,
+        fee: 5,
+        date: '2024-12-31',
+      );
+      expect(FinancialSummary(await store.totals()).expense, 5);
+      await store.revise(tx, amount: 120, note: 'Sửa', date: '2025-01-01');
+      expect(
+        FinancialSummary(await store.totals(until: '2025-01-01')).expense,
+        0,
+      );
+      expect(
+        FinancialSummary(await store.totals(from: '2025-01-01')).expense,
+        5,
+      );
+      final current = (await store.transactions()).firstWhere(
+        (r) => r['operation'] == 'transfer',
+      );
+      await store.revise(current['id'] as String);
+      expect(FinancialSummary(await store.totals()).netWorth, 500);
+      expect(
+        (await store.transactions(history: true))
+            .where((r) => r['operation'] == 'transfer'),
+        hasLength(4),
+      );
+    },
+  );
+
+  test('split, invalid mutation rollback, refund and revaluation', () async {
+    final cash = await store.addAccount(
+      book,
+      'Tiền',
+      AccountKind.cash,
+      initial: 1000,
+    );
+    final asset = await store.addAccount(book, 'Vàng', AccountKind.asset);
+    await store.record(
+      Operation.expense,
+      100,
+      cash,
+      splits: [(name: 'A', amount: 60), (name: 'B', amount: 40)],
+    );
+    final outbox = await store.rows('SELECT * FROM outbox');
+    await expectLater(
+      store.record(
+        Operation.expense,
+        100,
+        cash,
+        splits: [(name: 'Sai', amount: 10)],
+      ),
+      throwsArgumentError,
+    );
+    expect(await store.rows('SELECT * FROM outbox'), outbox);
+    await store.record(Operation.refund, 20, cash, category: 'A');
+    await store.record(Operation.buyAsset, 250, cash, counterpart: asset);
+    await store.record(Operation.revalue, 50, asset);
+    final result = FinancialSummary(await store.totals());
+    expect(
+      (
+        result.money,
+        result.assets,
+        result.income,
+        result.expense,
+        result.netWorth,
+      ),
+      (670, 300, 0, 80, 970),
+    );
+  });
+
+  test('business day uses UTC +07 across a year boundary', () {
+    expect(businessDate(DateTime.parse('2025-12-31T17:00:00Z')), '2026-01-01');
+  });
+}
