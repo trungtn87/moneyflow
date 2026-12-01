@@ -1,12 +1,31 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:moneyflow/device.dart';
 import 'package:moneyflow/finance.dart';
 import 'package:moneyflow/main.dart';
 import 'package:moneyflow/planning.dart';
 import 'package:moneyflow/store.dart';
 
 void main() {
+  testWidgets('settings offers local backup and restore', (tester) async {
+    final store = MoneyStore.memory();
+    addTearDown(store.close);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [storeProvider.overrideWithValue(store)],
+        child: const MaterialApp(home: SettingsPage()),
+      ),
+    );
+    await tester.scrollUntilVisible(find.text('Khôi phục từ file'), 250);
+    expect(find.text('Sao lưu mã hóa'), findsOneWidget);
+    final restore = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Khôi phục từ file'),
+    );
+    expect(restore.onPressed, isNotNull);
+    expect(find.text('Đồng bộ đám mây'), findsNothing);
+  });
+
   testWidgets('compact screens refresh the balance after repeated writes', (
     tester,
   ) async {

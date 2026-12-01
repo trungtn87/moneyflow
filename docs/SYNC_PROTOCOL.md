@@ -1,4 +1,6 @@
-# Đồng bộ
+# Đồng bộ của giai đoạn thử nghiệm
+
+Tài liệu này ghi lại thiết kế backend thử nghiệm. Bản Android cá nhân dùng SQLite và sao lưu, khôi phục bằng file.
 
 1. Mobile ghi nghiệp vụ và mutation UUID vào SQLite trong cùng một transaction. Tạo sổ, nguồn và bút toán theo thứ tự phụ thuộc.
 2. Push tối đa 30 mutation mỗi batch từ mobile. API chấp nhận tối đa 100. Server khóa hàng của user để sắp xếp thứ tự ghi, kiểm tra idempotency và revision. Batch trả về kết quả đến mutation lỗi đầu tiên. Bản đảo và bản thay thế cùng một mutation.

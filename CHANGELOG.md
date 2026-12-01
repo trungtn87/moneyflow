@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0 · Bản cá nhân, build 2
+
+- Ghi chép và tùy chỉnh trên một thiết bị, sao lưu và khôi phục bằng file.
+- Gỡ đăng nhập email, OTP và đồng bộ cloud khỏi Android.
+
 ## 1.0.0 · Bản nghiệm thu
 
 - Ứng dụng Android tiếng Việt với sổ tài chính, nguồn tiền và nhập nhanh.

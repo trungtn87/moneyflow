@@ -14,7 +14,6 @@ import 'package:timezone/data/latest.dart' as zones;
 import 'package:timezone/timezone.dart' as tz;
 
 import 'backup.dart';
-import 'cloud.dart';
 import 'dashboard_layout.dart';
 import 'finance.dart';
 import 'main.dart';
@@ -102,7 +101,6 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
     with WidgetsBindingObserver {
   final controller = TextEditingController();
   late final MoneyStore store = ref.read(storeProvider);
-  late final SyncService sync = ref.read(syncProvider);
   final auth = LocalAuthentication();
   final pin = PinStore();
   bool ready = false,
@@ -110,7 +108,7 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
       locked = false,
       biometric = false,
       busy = false;
-  bool connecting = true, lifecycleBiometric = false, refreshing = false;
+  bool lifecycleBiometric = false, refreshing = false;
   bool background = false;
   DateTime? pausedAt;
   Timer? idle, refresh;
@@ -253,17 +251,17 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
       // Widget and notification facilities are optional on this device.
     }
     try {
-      await sync.sync();
+      if (!mounted) return;
+      final configured = await pin.configured();
+      final enableBiometric = await store.setting('biometric') == 'yes';
+      final minutes =
+          int.tryParse(await store.setting('lock_minutes') ?? '') ?? 5;
+      if (!mounted) return;
+      enabled = configured;
+      biometric = enableBiometric;
+      timeout = Duration(minutes: minutes);
+      if (idle == null || !idle!.isActive) resetIdle();
     } finally {
-      if (mounted) {
-        enabled = await pin.configured();
-        biometric = await store.setting('biometric') == 'yes';
-        timeout = Duration(
-          minutes: int.tryParse(await store.setting('lock_minutes') ?? '') ?? 5,
-        );
-        if (connecting) setState(() => connecting = false);
-        if (idle == null || !idle!.isActive) resetIdle();
-      }
       refreshing = false;
     }
   }
@@ -670,8 +668,6 @@ class SettingsPage extends ConsumerWidget {
               ],
             ),
           ),
-          const SectionLabel('Đồng bộ đám mây'),
-          const CloudPanel(),
           const SectionLabel('Sao lưu và nhập xuất'),
           const BackupPanel(),
         ],
