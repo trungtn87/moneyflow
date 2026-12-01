@@ -69,7 +69,7 @@ jobs:
           cmdline-tools-version: '14742923'
           packages: platform-tools
           log-accepted-android-sdk-licenses: false
-      - run: sdkmanager 'platforms;android-35' 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+      - run: sdkmanager 'platforms;android-35' 'platforms;android-36' 'build-tools;36.0.0'
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.1'
@@ -78,6 +78,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-moneyflow-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          df -h "$HOME"
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 36
@@ -85,9 +86,13 @@ jobs:
           target: aosp_atd
           cores: 4
           disk-size: 2048M
-          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -no-metrics
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -partition-size 2048 -no-snapshot -noaudio -no-boot-anim -no-metrics
           disable-animations: true
-          script: adb shell svc wifi disable && adb shell svc data disable && cd apps/mobile && flutter test integration_test/offline_entry_test.dart
+          # The emulator needs free space for its first boot before the native SDK is installed.
+          script: >-
+            adb shell svc wifi disable && adb shell svc data disable &&
+            sdkmanager 'ndk;28.2.13676358' 'cmake;3.22.1' &&
+            cd apps/mobile && flutter test integration_test/offline_entry_test.dart
 
   api:
     runs-on: ubuntu-latest

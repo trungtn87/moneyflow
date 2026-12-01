@@ -8,7 +8,7 @@
 | 3 · Cloud | BLOCKED | Migration trên Neon đã áp dụng. Worker trả 200 ở health/readiness và 401 khi test thiếu phiên hoặc OTP sai. REST với PostgreSQL cục bộ và Worker QA kết nối Neon đã thử retry, revision, cursor, thu hồi và cô lập tài nguyên bằng phiên tổng hợp. Cần email thật và hai app Android qua Worker chính. |
 | 4 · Kế hoạch | BLOCKED | Có ngân sách, mục tiêu, hồ sơ tài sản và định kỳ; kiểm thử retry lịch cuối tháng và replay đạt. Cần nghiệm thu toàn bộ luồng kế hoạch. |
 | 5 · Báo cáo và UX | BLOCKED | Khớp số tổng ledger với dữ liệu 36 tháng trên SQLite. Drill-down, sao lưu, khôi phục và ảnh render Flutter đã qua kiểm thử. Cần đo thao tác nhập nhanh, thao tác file và hiệu năng trên thiết bị. |
-| 6 · Phát hành | BLOCKED | APK và AAB đã ký QA. Lần chạy AOSP ATD ban đầu thiếu dung lượng phân vùng dữ liệu. Phân vùng hiện đặt 2 GiB cho [lượt kiểm thử Android](https://github.com/trungtn87/moneyflow/actions/runs/46596011895). Cần nghiệm thu widget, PIN, sinh trắc học và thông báo trên thiết bị, sau đó dùng khóa upload của Owner khi phát hành. |
+| 6 · Phát hành | BLOCKED | APK và AAB đã ký QA. [Emulator AOSP ATD](https://github.com/trungtn87/moneyflow/actions/runs/46596011895/job/142465195036) cần khoảng 7,4 GB trống khi tạo phân vùng dữ liệu, ngay cả khi đã đặt 2 GiB trong cấu hình AVD. Workflow mới chuyển bước cài NDK và CMake sau lúc khởi động emulator và đặt giới hạn qua cờ khởi động. Cần nghiệm thu widget, PIN, sinh trắc học và thông báo trên thiết bị, sau đó dùng khóa upload của Owner khi phát hành. |
 
 ## Giới hạn đã biết
 
