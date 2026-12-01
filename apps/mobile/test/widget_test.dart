@@ -7,6 +7,32 @@ import 'package:moneyflow/planning.dart';
 import 'package:moneyflow/store.dart';
 
 void main() {
+  testWidgets('first-run action is visible on a compact screen', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final store = MoneyStore.memory();
+    addTearDown(store.close);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [storeProvider.overrideWithValue(store)],
+        child: const MoneyFlow(deviceSecurity: false),
+      ),
+    );
+    await tester.runAsync(
+      () async => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pumpAndSettle();
+    final create = find.text('Tạo sổ tài chính').hitTestable();
+    expect(create, findsOneWidget);
+    await tester.tap(create);
+    await tester.pumpAndSettle();
+    expect(find.text('Cá nhân'), findsOneWidget);
+  });
+
   testWidgets(
     'dashboard shows actual ledger amounts and hides them on demand',
     (tester) async {

@@ -522,6 +522,27 @@ class _DashboardState extends ConsumerState<Dashboard> {
   @override
   Widget build(BuildContext context) => WorkspaceView(
     builder: (context, workspace) {
+      if (workspace.books.isEmpty) {
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 26),
+          children: [
+            Panel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Tạo sổ để bắt đầu ghi chép.'),
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: () => createBook(context, ref),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Tạo sổ tài chính'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      }
       final book = ref.watch(activeBookProvider);
       final store = ref.watch(storeProvider);
       final summary = FinancialSummary(workspace.totals);
@@ -621,22 +642,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
               child: const Text('Xem tất cả'),
             ),
           ),
-          if (workspace.books.isEmpty)
-            Panel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Tạo sổ để bắt đầu ghi chép.'),
-                  const SizedBox(height: 10),
-                  FilledButton.icon(
-                    onPressed: () => createBook(context, ref),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Tạo sổ tài chính'),
-                  ),
-                ],
-              ),
-            )
-          else if (accounts.isEmpty)
+          if (accounts.isEmpty)
             Panel(
               child: TextButton.icon(
                 onPressed: () => context.go('/accounts'),

@@ -157,8 +157,15 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
         (_) => scheduleRefresh(),
       );
       if (defaultTargetPlatform == TargetPlatform.android) {
-        launcherSubscription = HomeWidget.widgetClicked.listen(handleLauncher);
-        handleLauncher(await HomeWidget.initiallyLaunchedFromHomeWidget());
+        try {
+          launcherSubscription = HomeWidget.widgetClicked.listen(
+            handleLauncher,
+            onError: (Object _) {},
+          );
+          handleLauncher(await HomeWidget.initiallyLaunchedFromHomeWidget());
+        } catch (_) {
+          // The widget launcher is optional. The local ledger is already open.
+        }
       }
       if (!configured) scheduleRefresh();
     } catch (_) {
