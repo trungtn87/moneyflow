@@ -2294,8 +2294,15 @@ Future<void> showTransaction(
 }
 
 class HistoryPage extends ConsumerStatefulWidget {
-  const HistoryPage({super.key, this.category, this.from, this.until});
+  const HistoryPage({
+    super.key,
+    this.category,
+    this.from,
+    this.until,
+    this.report,
+  });
   final String? category, from, until;
+  final ReportEntries? report;
   @override
   ConsumerState<HistoryPage> createState() => _HistoryPageState();
 }
@@ -2334,11 +2341,12 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
               onChanged: (value) => setState(() => filter = value),
             ),
           ),
-          SwitchListTile(
-            title: const Text('Hiện lịch sử chỉnh sửa'),
-            value: history,
-            onChanged: (value) => setState(() => history = value),
-          ),
+          if (widget.report == null)
+            SwitchListTile(
+              title: const Text('Hiện lịch sử chỉnh sửa'),
+              value: history,
+              onChanged: (value) => setState(() => history = value),
+            ),
           Expanded(
             child: FutureBuilder(
               future: store.transactions(
@@ -2348,6 +2356,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                 category: widget.category,
                 from: widget.from,
                 until: widget.until,
+                report: widget.report,
               ),
               builder: (context, snap) {
                 if (snap.hasError) {
@@ -2570,7 +2579,11 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
           ),
           const SectionLabel('Thu chi theo tháng'),
           FutureBuilder(
-            future: store.totals(book: book, byMonth: true),
+            future: store.totals(
+              book: book,
+              until: nextMonth(period),
+              byMonth: true,
+            ),
             builder: (context, snap) {
               if (hidden) {
                 return const Panel(child: Text('Số tiền đang được ẩn.'));
@@ -2594,6 +2607,12 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
               final sums = [
                 for (final month in months) FinancialSummary(groups[month]!),
               ];
+              final minimum = sums.fold<int>(0, (lowest, summary) {
+                final monthMinimum = summary.income < summary.expense
+                    ? summary.income
+                    : summary.expense;
+                return monthMinimum < lowest ? monthMinimum : lowest;
+              });
               return Panel(
                 child: Column(
                   children: [
@@ -2601,21 +2620,26 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
                       height: 185,
                       child: BarChart(
                         BarChartData(
-                          minY: 0,
+                          minY: minimum.toDouble(),
                           borderData: FlBorderData(show: false),
                           titlesData: const FlTitlesData(show: false),
                           barTouchData: BarTouchData(
                             touchCallback: (event, response) {
-                              final index =
-                                  response?.spot?.touchedBarGroupIndex;
+                              final spot = response?.spot;
+                              final index = spot?.touchedBarGroupIndex;
                               if (event is FlTapUpEvent &&
+                                  spot != null &&
                                   index != null &&
+                                  index >= 0 &&
                                   index < months.length) {
                                 Navigator.of(context).push(
                                   MaterialPageRoute<void>(
                                     builder: (_) => HistoryPage(
                                       from: monthStart(months[index]),
                                       until: nextMonth(months[index]),
+                                      report: spot.touchedRodDataIndex == 0
+                                          ? ReportEntries.income
+                                          : ReportEntries.expense,
                                     ),
                                   ),
                                 );
@@ -2628,16 +2652,12 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
                                 x: i,
                                 barRods: [
                                   BarChartRodData(
-                                    toY: sums[i].income
-                                        .clamp(0, maxPosting)
-                                        .toDouble(),
+                                    toY: sums[i].income.toDouble(),
                                     color: green,
                                     width: 12,
                                   ),
                                   BarChartRodData(
-                                    toY: sums[i].expense
-                                        .clamp(0, maxPosting)
-                                        .toDouble(),
+                                    toY: sums[i].expense.toDouble(),
                                     color: red,
                                     width: 12,
                                   ),

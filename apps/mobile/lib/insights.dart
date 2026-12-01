@@ -30,7 +30,11 @@ class LedgerInsights extends ConsumerWidget {
       children: [
         const SectionLabel('Biến động tài sản ròng'),
         FutureBuilder(
-          future: store.totals(book: book, byMonth: true),
+          future: store.totals(
+            book: book,
+            until: nextMonth(period),
+            byMonth: true,
+          ),
           builder: (context, snapshot) {
             if (hidden) {
               return const Panel(child: Text('Số tiền đang được ẩn.'));
@@ -65,7 +69,7 @@ class LedgerInsights extends ConsumerWidget {
                             final index =
                                 response?.lineBarSpots?.firstOrNull?.spotIndex;
                             if (event is FlTapUpEvent && index != null) {
-                              historyForMonth(context, values[index].month);
+                              netWorthHistory(context, values[index].month);
                             }
                           },
                         ),
@@ -91,7 +95,7 @@ class LedgerInsights extends ConsumerWidget {
                       contentPadding: EdgeInsets.zero,
                       title: Text(value.month),
                       trailing: AmountText(value.amount),
-                      onTap: () => historyForMonth(context, value.month),
+                      onTap: () => netWorthHistory(context, value.month),
                     ),
                 ],
               ),
@@ -190,11 +194,13 @@ class LedgerInsights extends ConsumerWidget {
   }
 }
 
-void historyForMonth(BuildContext context, String month) =>
+void netWorthHistory(BuildContext context, String month) =>
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            HistoryPage(from: monthStart(month), until: nextMonth(month)),
+        builder: (_) => HistoryPage(
+          until: nextMonth(month),
+          report: ReportEntries.netWorth,
+        ),
       ),
     );
 
@@ -403,6 +409,7 @@ class FundingFlow extends ConsumerWidget {
                           category: rowId(account),
                           from: monthStart(period),
                           until: nextMonth(period),
+                          report: ReportEntries.fundingFlow,
                         ),
                       ),
                     ),

@@ -662,26 +662,48 @@ class MoneyStore extends GeneratedDatabase {
     String? until,
     String? category,
     bool history = false,
-  }) => rows(
-    '''
+    ReportEntries? report,
+  }) {
+    final reportPredicate = switch (report) {
+      ReportEntries.income || ReportEntries.expense =>
+        "AND EXISTS (SELECT 1 FROM entries e JOIN accounts ea ON ea.id=e.account_id "
+            "WHERE e.transaction_id=t.id AND ea.kind=? ${book == null ? '' : 'AND ea.book_id=?'})",
+      ReportEntries.netWorth =>
+        "AND (SELECT SUM(e.debit-e.credit) FROM entries e JOIN accounts ea ON ea.id=e.account_id "
+            "WHERE e.transaction_id=t.id AND ea.kind NOT IN ('income','expense','equity') "
+            "${book == null ? '' : 'AND ea.book_id=?'})<>0",
+      ReportEntries.fundingFlow =>
+        "AND t.operation NOT IN ('opening','adjustment')",
+      null => '',
+    };
+    return rows(
+      '''
     SELECT t.*,a.name AS source_name FROM transactions t
     JOIN accounts a ON a.id=t.source_id WHERE 1=1
-    ${history ? '' : 'AND t.revision=1 AND t.reversal_of IS NULL'}
+    ${history && report == null ? '' : 'AND t.revision=1 AND t.reversal_of IS NULL'}
     ${book == null ? '' : 'AND (t.book_id=? OR EXISTS (SELECT 1 FROM entries e JOIN accounts ea ON ea.id=e.account_id WHERE e.transaction_id=t.id AND ea.book_id=?))'}
     ${query == null ? '' : 'AND instr(lower(t.note || \' \' || a.name || \' \' || t.category || \' \' || t.tags),lower(?))>0'}
     ${from == null ? '' : 'AND t.business_date>=?'}
     ${until == null ? '' : 'AND t.business_date<?'}
     ${category == null ? '' : 'AND (t.counterpart_id=? OR EXISTS (SELECT 1 FROM entries e WHERE e.transaction_id=t.id AND e.account_id=?))'}
+    $reportPredicate
     ORDER BY t.business_date DESC,t.created_at DESC,t.id
   ''',
-    [
-      if (book != null) ...[book, book],
-      ?query,
-      ?from,
-      ?until,
-      if (category != null) ...[category, category],
-    ],
-  );
+      [
+        if (book != null) ...[book, book],
+        ?query,
+        ?from,
+        ?until,
+        if (category != null) ...[category, category],
+        if (report == ReportEntries.income || report == ReportEntries.expense)
+          report!.name,
+        if (report == ReportEntries.income ||
+            report == ReportEntries.expense ||
+            report == ReportEntries.netWorth)
+          ?book,
+      ],
+    );
+  }
 
   Future<List<DataRowMap>> totals({
     String? book,
@@ -1069,23 +1091,44 @@ class MoneyStore extends GeneratedDatabase {
     return [...server, ...queued];
   });
 
-  Future<void> restoreEvents(List<DataRowMap> events) => change(() async {
-    if ((await books()).isNotEmpty) {
-      throw StateError('Chỉ khôi phục vào bộ dữ liệu trống.');
-    }
+  Future<int> restoreEvents(List<DataRowMap> events) => change(() async {
+    var restored = 0;
     for (final event in events) {
+      final id = event['id'] as String;
+      final remote = (await rows(
+        'SELECT payload FROM remote_events WHERE mutation_id=?',
+        [id],
+      )).firstOrNull;
+      final queued = remote == null
+          ? (await rows('SELECT * FROM outbox WHERE mutation_id=?', [
+              id,
+            ])).firstOrNull
+          : null;
+      final existing = remote != null
+          ? jsonDecode(remote['payload'] as String) as DataRowMap
+          : queued == null
+          ? null
+          : envelope(queued);
+      if (existing != null) {
+        if (!_sameJson(existing, event)) {
+          throw StateError('Một thay đổi trong file khác với lịch sử đã lưu.');
+        }
+        continue;
+      }
       await _apply(event);
       await write(
         'INSERT INTO outbox(mutation_id,entity,entity_id,base,payload) VALUES (?,?,?,?,?)',
         [
-          event['id'],
+          id,
           event['entity'],
           event['entityId'],
           event['base'],
           jsonEncode(event['data']),
         ],
       );
+      restored++;
     }
+    return restored;
   });
 
   Future<void> _apply(DataRowMap event) async {
@@ -1313,6 +1356,25 @@ class MoneyStore extends GeneratedDatabase {
     await changes.close();
     await super.close();
   }
+}
+
+bool _sameJson(Object? left, Object? right) {
+  if (left is Map<String, dynamic> && right is Map<String, dynamic>) {
+    return left.length == right.length &&
+        left.entries.every(
+          (entry) =>
+              right.containsKey(entry.key) &&
+              _sameJson(entry.value, right[entry.key]),
+        );
+  }
+  if (left is List && right is List) {
+    if (left.length != right.length) return false;
+    for (var i = 0; i < left.length; i++) {
+      if (!_sameJson(left[i], right[i])) return false;
+    }
+    return true;
+  }
+  return left == right;
 }
 
 bool validBusinessDate(String date) =>

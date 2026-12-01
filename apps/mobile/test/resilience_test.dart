@@ -149,8 +149,47 @@ void main() {
     expect(await target.books(), isEmpty);
     await target.restoreEvents(restored);
     expect(FinancialSummary(await target.totals()).money, 100);
-    await expectLater(target.restoreEvents(restored), throwsStateError);
+    expect(await target.restoreEvents(restored), 0);
     expect(FinancialSummary(await target.totals()).money, 100);
+  });
+
+  test('restore merges books, skips existing events and rolls back conflicting history', () async {
+    final target = MoneyStore.memory();
+    final imported = MoneyStore.memory();
+    addTearDown(target.close);
+    addTearDown(imported.close);
+    await target.addBook('Cá nhân');
+    final localBook = (await target.books()).single['id'] as String;
+    await target.addAccount(
+      localBook,
+      'Tiền mặt',
+      AccountKind.cash,
+      initial: 500,
+    );
+    await imported.addBook('Gia đình');
+    final importedBook = (await imported.books()).single['id'] as String;
+    await imported.addAccount(
+      importedBook,
+      'Ngân hàng',
+      AccountKind.bank,
+      initial: 1200,
+    );
+    final events = await imported.backupEvents();
+    final known = (await target.backupEvents()).first;
+    final conflict = {
+      ...known,
+      'data': {...(known['data'] as DataRowMap), 'name': 'Tên khác'},
+    };
+    await expectLater(
+      target.restoreEvents([...events, conflict]),
+      throwsStateError,
+    );
+    expect(await target.books(), hasLength(1));
+    expect(FinancialSummary(await target.totals()).money, 500);
+    expect(await target.restoreEvents(events), events.length);
+    expect(await target.restoreEvents(events), 0);
+    expect(await target.books(), hasLength(2));
+    expect(FinancialSummary(await target.totals()).money, 1700);
   });
 
   test('CSV preview quarantines duplicates and validates dates', () async {

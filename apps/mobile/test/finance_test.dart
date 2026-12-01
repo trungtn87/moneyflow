@@ -239,4 +239,101 @@ void main() {
       (1000, 0, 1000, 1000),
     );
   });
+  test(
+    'report details show effective entries that contribute to each figure',
+    () async {
+      await store.addBook('Gia đình');
+      final otherBook =
+          (await store.books()).firstWhere((row) => row['id'] != book)['id']
+              as String;
+      final bank = await store.addAccount(
+        book,
+        'Ngân hàng',
+        AccountKind.bank,
+        initial: 1000,
+        initialDate: '2026-01-01',
+      );
+      final wallet = await store.addAccount(
+        otherBook,
+        'Ví',
+        AccountKind.wallet,
+      );
+      final incoming = await store.record(
+        Operation.income,
+        200,
+        bank,
+        date: '2026-02-01',
+      );
+      final old = await store.record(
+        Operation.expense,
+        30,
+        bank,
+        date: '2026-02-02',
+      );
+      await store.revise(old, amount: 40, date: '2026-02-02');
+      final transfer = await store.record(
+        Operation.transfer,
+        70,
+        bank,
+        counterpart: wallet,
+        date: '2026-02-03',
+      );
+      final refund = await store.record(
+        Operation.refund,
+        50,
+        bank,
+        date: '2026-02-04',
+      );
+      await store.record(Operation.income, 150, bank, date: '2026-03-01');
+      const from = '2026-02-01';
+      const until = '2026-03-01';
+      final credits = await store.transactions(
+        book: book,
+        from: from,
+        until: until,
+        report: ReportEntries.income,
+      );
+      expect(credits.map((e) => e['id']), [incoming]);
+      final expenses = await store.transactions(
+        book: book,
+        from: from,
+        until: until,
+        report: ReportEntries.expense,
+        history: true,
+      );
+      expect(expenses.map((e) => e['operation']), ['refund', 'expense']);
+      expect(expenses.map((e) => e['id']), isNot(contains(old)));
+      expect(
+        FinancialSummary(
+          await store.totals(book: book, from: from, until: until),
+        ).expense,
+        -10,
+      );
+      final consolidated = await store.transactions(
+        until: until,
+        report: ReportEntries.netWorth,
+      );
+      expect(consolidated.map((e) => e['id']), isNot(contains(transfer)));
+      expect(consolidated.map((e) => e['operation']), contains('opening'));
+      final scoped = await store.transactions(
+        book: otherBook,
+        until: until,
+        report: ReportEntries.netWorth,
+      );
+      expect(scoped.map((e) => e['id']), [transfer]);
+      final accountFlow = await store.transactions(
+        category: bank,
+        until: until,
+        report: ReportEntries.fundingFlow,
+      );
+      expect(
+        accountFlow.map((e) => e['operation']),
+        isNot(contains('opening')),
+      );
+      expect(
+        accountFlow.map((e) => e['id']),
+        containsAll([incoming, refund, transfer]),
+      );
+    },
+  );
 }

@@ -326,11 +326,11 @@ class _BackupPanelState extends ConsumerState<BackupPanel> {
     final yes = await confirm(
       context,
       'Khôi phục dữ liệu',
-      'File chứa ${events.length} thay đổi. Quá trình khôi phục cần một bộ dữ liệu trống.',
+      'File chứa ${events.length} thay đổi. MoneyFlow giữ dữ liệu hiện có và chỉ bổ sung các thay đổi tương thích.',
     );
     if (!yes) return null;
-    await store.restoreEvents(events);
-    return 'Đã khôi phục ${events.length} thay đổi.';
+    final restored = await store.restoreEvents(events);
+    return 'Đã khôi phục $restored thay đổi mới.';
   }
 
   Future<String?> import() async {

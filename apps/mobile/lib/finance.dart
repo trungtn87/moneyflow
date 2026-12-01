@@ -28,6 +28,8 @@ enum AccountKind {
       this == card || this == payable || this == income || this == equity;
 }
 
+enum ReportEntries { income, expense, netWorth, fundingFlow }
+
 enum Operation {
   expense('Chi tiêu'),
   income('Thu nhập'),

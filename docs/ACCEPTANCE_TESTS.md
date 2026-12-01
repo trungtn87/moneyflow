@@ -24,6 +24,8 @@ Fixture [vietnam-ledger.json](../packages/contracts/fixtures/vietnam-ledger.json
 | Sao lưu mã hóa, checksum, sai mật khẩu, khôi phục rollback và nhập CSV trùng | Flutter unit tests |
 | Lịch trả góp theo khoản mua, chia đều gốc, làm tròn lãi và thanh toán thẻ | Flutter unit test |
 | Ngân sách theo danh mục, tiến độ và kỳ trước | Flutter widget test |
+| Drill-down thu/chi và tài sản ròng theo ledger, hoàn tiền tạo chi âm | Flutter SQLite test |
+| Hợp nhất file vào sổ hiện có, bỏ dữ liệu trùng và rollback khi xung đột | Flutter SQLite test |
 | Nhắc hạn hệ điều hành, sinh trắc học và widget launcher | Cần kiểm thử trên Android |
 | Xác thực email thật và đồng bộ hai thiết bị trên Worker đã triển khai | Cần nghiệm thu |
 | Ghi chi tiêu 3–5 giây, kiểm thử dữ liệu nhiều năm | Cần đo với thiết bị chạy APK |
