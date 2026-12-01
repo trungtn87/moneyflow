@@ -103,7 +103,8 @@ jobs:
           disable-animations: true
           # The emulator needs free space for its first boot before the native SDK is installed.
           script: |
-            adb shell svc wifi disable && adb shell svc data disable
+            adb shell cmd connectivity airplane-mode enable && adb shell svc wifi disable
+            adb shell settings get global airplane_mode_on | tr -d '\r' | grep -qx 1
             sdkmanager 'ndk;28.2.13676358' 'cmake;3.22.1'
             cd apps/mobile && timeout 18m flutter test --no-pub integration_test/offline_entry_test.dart || { code=$?; df -h "$HOME"; adb logcat -d -t 250 AndroidRuntime:E Flutter:D flutter:D '*:S'; exit "$code"; }
 

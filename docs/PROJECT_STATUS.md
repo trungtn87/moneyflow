@@ -8,7 +8,7 @@
 | 3 · Cloud | BLOCKED | Migration trên Neon đã áp dụng. Worker trả 200 ở health/readiness và 401 khi test thiếu phiên hoặc OTP sai. REST với PostgreSQL cục bộ và Worker QA kết nối Neon đã thử retry, revision, cursor, thu hồi và cô lập tài nguyên bằng phiên tổng hợp. Cần email thật và hai app Android qua Worker chính. |
 | 4 · Kế hoạch | BLOCKED | Có ngân sách, mục tiêu, hồ sơ tài sản và định kỳ; kiểm thử retry lịch cuối tháng và replay đạt. Cần nghiệm thu toàn bộ luồng kế hoạch. |
 | 5 · Báo cáo và UX | BLOCKED | Khớp số tổng ledger với dữ liệu 36 tháng trên SQLite. Drill-down, sao lưu, khôi phục và ảnh render Flutter đã qua kiểm thử. Cần đo thao tác nhập nhanh, thao tác file và hiệu năng trên thiết bị. |
-| 6 · Phát hành | BLOCKED | APK và AAB đã ký QA. [AOSP ATD đã khởi động và cài APK debug](https://github.com/trungtn87/moneyflow/actions/runs/46597833940/job/142471422688). Runner báo còn 68 MB trước khi cài và lượt chạy được thay thế trước khi có kết quả kiểm thử. Workflow dành thêm chỗ trên runner, giới hạn thời gian và thu log khi thất bại. Cần nghiệm thu widget, PIN, sinh trắc học và thông báo trên thiết bị, sau đó dùng khóa upload của Owner khi phát hành. |
+| 6 · Phát hành | BLOCKED | APK và AAB đã ký QA. [AOSP ATD đã khởi động và cài APK debug](https://github.com/trungtn87/moneyflow/actions/runs/46597833940/job/142471422688). [Lượt sau xác nhận AOSP ATD không có dịch vụ điện thoại](https://github.com/trungtn87/moneyflow/actions/runs/46600429370/job/142480130549). Workflow dùng chế độ máy bay và tắt Wi-Fi để chạy bài thử ngoại tuyến. Cần nghiệm thu widget, PIN, sinh trắc học và thông báo trên thiết bị, sau đó dùng khóa upload của Owner khi phát hành. |
 
 ## Giới hạn đã biết
 
