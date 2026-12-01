@@ -23,9 +23,11 @@ final storeProvider = Provider<MoneyStore>((ref) {
   ref.onDispose(() => unawaited(store.close()));
   return store;
 });
-final refreshProvider = StreamProvider<void>(
-  (ref) => ref.watch(storeProvider).changes.stream,
-);
+final refreshProvider = StreamProvider<int>((ref) {
+  // Each committed write must invalidate readers even when its payload is empty.
+  var revision = 0;
+  return ref.watch(storeProvider).changes.stream.map((_) => ++revision);
+});
 final activeBookProvider = NotifierProvider<SelectedBook, String?>(
   SelectedBook.new,
 );
@@ -955,14 +957,12 @@ class AccountsPage extends ConsumerWidget {
       return ListView(
         padding: const EdgeInsets.fromLTRB(18, 0, 18, 25),
         children: [
-          Row(
+          OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            spacing: 8,
+            overflowAlignment: OverflowBarAlignment.start,
             children: [
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: BookFilter(workspace.books),
-                ),
-              ),
+              BookFilter(workspace.books),
               FilledButton.icon(
                 onPressed: () => workspace.books.isEmpty
                     ? createBook(context, ref)

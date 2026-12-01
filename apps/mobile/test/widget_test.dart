@@ -7,7 +7,7 @@ import 'package:moneyflow/planning.dart';
 import 'package:moneyflow/store.dart';
 
 void main() {
-  testWidgets('first-run action is visible on a compact screen', (
+  testWidgets('compact screens refresh the balance after repeated writes', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 640);
@@ -16,6 +16,17 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final store = MoneyStore.memory();
     addTearDown(store.close);
+    Future<void> showsAmount(int value) async {
+      final amount = find.text(money(value));
+      for (var frame = 0; frame < 30 && amount.evaluate().isEmpty; frame++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+      }
+      expect(amount, findsWidgets);
+    }
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [storeProvider.overrideWithValue(store)],
@@ -30,7 +41,26 @@ void main() {
     expect(create, findsOneWidget);
     await tester.tap(create);
     await tester.pumpAndSettle();
-    expect(find.text('Cá nhân'), findsOneWidget);
+    await tester.tap(find.text('Cá nhân'));
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nguồn tiền').last);
+    await tester.pumpAndSettle();
+    final cash = (await tester.runAsync(() async {
+      final book = rowId((await store.books()).single);
+      return store.addAccount(
+        book,
+        'Tiền mặt',
+        AccountKind.cash,
+        initial: 5000000,
+      );
+    }))!;
+    await showsAmount(5000000);
+    await tester.runAsync(() => store.record(Operation.expense, 500000, cash));
+    await showsAmount(4500000);
   });
 
   testWidgets(
