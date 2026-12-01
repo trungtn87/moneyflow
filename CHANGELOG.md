@@ -8,4 +8,7 @@
 - CSV, XLSX, JSON, sao lưu mã hóa và khôi phục có kiểm tra.
 - PIN, sinh trắc học, widget Android và thông báo cục bộ.
 - Worker Cloudflare, migration Neon, xác thực email và đồng bộ revision.
+- Báo cáo mở danh sách bút toán theo loại, kỳ và sổ. Cơ cấu chi tiêu hiển thị giá trị âm khi hoàn tiền vượt chi.
+- Khôi phục có thể hợp nhất giao dịch tương thích vào sổ hiện có. Xung đột làm hủy toàn bộ lần khôi phục.
+- Khoản nợ đã tất toán rời danh sách nhắc hạn. Dự báo tiền mặt ghi nhận thời điểm thanh toán thẻ.
 - Xem [tiến độ](docs/PROJECT_STATUS.md) để biết những kịch bản còn cần nghiệm thu.
