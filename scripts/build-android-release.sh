@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# != 1 || ! -f ${1:-} ]]; then
-  echo "Usage: $0 /absolute/path/to/previous-distributed.apk" >&2
+if [[ $# != 1 || ( $1 != --first-release && ! -f $1 ) ]]; then
+  echo "Usage: $0 --first-release | /absolute/path/to/previous-distributed.apk" >&2
   exit 2
 fi
-previous=$(realpath "$1")
+package_id=vn.tnt.moneyflow
+first_version=3
+previous=
+if [[ $1 != --first-release ]]; then
+  previous=$(realpath "$1")
+fi
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
 : "${sdk:?Set ANDROID_HOME to the Android SDK directory}"
 : "${MONEYFLOW_RELEASE_CERT_SHA256:?Set the approved certificate SHA-256 from the approved release record}"
@@ -36,21 +41,43 @@ verify_certificate() {
   printf '%s\n' "$report"
 }
 
-verify_certificate "$previous"
-previous_metadata=$("$aapt2" dump badging "$previous")
-previous_package=$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" <<< "$previous_metadata")
-previous_version=$(sed -n "s/^package: .* versionCode='\([0-9]*\)'.*/\1/p" <<< "$previous_metadata")
+apk_package() {
+  sed -n "s/^package: name='\([^']*\)'.*/\1/p" <<< "$1"
+}
+
+apk_version() {
+  sed -n "s/^package: .* versionCode='\([0-9]*\)'.*/\1/p" <<< "$1"
+}
+
+previous_version=0
+if [[ -n $previous ]]; then
+  verify_certificate "$previous"
+  previous_metadata=$("$aapt2" dump badging "$previous")
+  previous_version=$(apk_version "$previous_metadata")
+  if [[ $(apk_package "$previous_metadata") != "$package_id" ||
+        ! $previous_version =~ ^[0-9]+$ ]]; then
+    echo "The previous APK must be a verified $package_id release with a versionCode." >&2
+    exit 1
+  fi
+fi
 
 flutter pub get --enforce-lockfile
 flutter build apk --release --target-platform android-arm64
 
 verify_certificate "$apk"
 metadata=$("$aapt2" dump badging "$apk")
-package=$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" <<< "$metadata")
-version=$(sed -n "s/^package: .* versionCode='\([0-9]*\)'.*/\1/p" <<< "$metadata")
-if [[ -z $package || $package != "$previous_package" || ! $version =~ ^[0-9]+$ ||
-      ! $previous_version =~ ^[0-9]+$ ]] || (( 10#$version <= 10#$previous_version )); then
-  echo "APK must keep the previous applicationId and increase the packaged versionCode." >&2
+package=$(apk_package "$metadata")
+version=$(apk_version "$metadata")
+if [[ $package != "$package_id" || ! $version =~ ^[0-9]+$ ]]; then
+  echo "Release APK must have applicationId $package_id and a versionCode." >&2
+  exit 1
+fi
+if [[ $1 == --first-release && $version != "$first_version" ]]; then
+  echo "Only versionCode $first_version may use --first-release." >&2
+  exit 1
+fi
+if (( 10#$version <= 10#$previous_version )); then
+  echo "Release APK must increase the packaged versionCode." >&2
   exit 1
 fi
 if ! grep -Fxq "native-code: 'arm64-v8a'" <<< "$metadata"; then

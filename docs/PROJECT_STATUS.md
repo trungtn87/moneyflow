@@ -39,9 +39,9 @@
 
 ### Issue #3
 
-- Flutter analyze đạt và 22 bài kiểm thử Flutter qua, gồm SQLCipher, sao lưu mã hóa, khôi phục giao dịch và công nợ. Android SDK 36 đã biên dịch tài nguyên icon với bảy mật độ, adaptive từ API 26 và monochrome từ API 33.
-- Icon trong PR được dựng theo mô tả nền xanh ngọc và chữ M trắng. Chờ Owner đối chiếu với tệp thiết kế gốc.
-- Chờ xác nhận package theo Issue #3 và xác minh APK đang cài cùng keystore của Owner. APK phân phối, sao lưu keystore và nghiệm thu cài đè có dữ liệu trên thiết bị vẫn đang chờ.
+- Owner đã chọn Android applicationId `vn.tnt.moneyflow`. Bản đầu đặt versionCode `3`. Icon được dựng theo mô tả nền xanh ngọc và chữ M trắng, với PNG 1024, bảy mật độ, Adaptive Icon và monochrome.
+- Bài kiểm thử file sao lưu mã hóa đã chuyển sổ từ một cơ sở dữ liệu SQLCipher sang cơ sở dữ liệu có khóa riêng. Đã đối soát bút toán, tiền mặt, công nợ, ngày đến hạn, ngân sách, quy tắc định kỳ và xác nhận các tùy chọn thiết bị cần thiết lập lại.
+- Khóa ký chính thức, APK phân phối và nghiệm thu cài đè trên thiết bị vẫn đang chờ. Bản QA của CI kiểm tra đóng gói và luồng offline trên emulator.
 
 Build cá nhân 2 từ commit `fbaa3a6` đã qua Flutter analyze và 22 kiểm thử Flutter, gồm Cài đặt, sao lưu mã hóa và khôi phục. APK và AAB ARM64 đã được đóng gói, kiểm tra chữ ký, checksum và manifest. Cả hai gói bỏ quyền Internet. APK dùng cùng chứng thư với APK QA tải từ workspace.
 

@@ -54,7 +54,7 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach {
 }
 
 android {
-    namespace = "vn.moneyflow.moneyflow"
+    namespace = "vn.tnt.moneyflow"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -66,7 +66,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "vn.moneyflow.moneyflow"
+        applicationId = "vn.tnt.moneyflow"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = maxOf(24, flutter.minSdkVersion)
