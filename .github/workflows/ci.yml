@@ -45,6 +45,7 @@ jobs:
           export MONEYFLOW_KEY_PASSWORD="$MONEYFLOW_KEYSTORE_PASSWORD"
           export MONEYFLOW_KEY_ALIAS=moneyflow-ci
           keytool -genkeypair -keystore "$MONEYFLOW_KEYSTORE_FILE" -storepass:env MONEYFLOW_KEYSTORE_PASSWORD -keypass:env MONEYFLOW_KEY_PASSWORD -alias "$MONEYFLOW_KEY_ALIAS" -dname 'CN=MoneyFlow CI QA' -keyalg RSA -keysize 3072 -validity 3650 -storetype PKCS12
+          export MONEYFLOW_RELEASE_CERT_SHA256="$(keytool -exportcert -keystore "$MONEYFLOW_KEYSTORE_FILE" -storepass:env MONEYFLOW_KEYSTORE_PASSWORD -alias "$MONEYFLOW_KEY_ALIAS" | sha256sum | cut -d ' ' -f 1)"
           flutter build apk --release --target-platform android-arm64
           flutter build appbundle --release --target-platform android-arm64
       - name: Verify the release APK has no Internet permission

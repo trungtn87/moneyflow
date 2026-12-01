@@ -37,6 +37,12 @@
 
 ## Bản Android nghiệm thu
 
+### Issue #3
+
+- Flutter analyze đạt và 22 bài kiểm thử Flutter qua, gồm SQLCipher, sao lưu mã hóa, khôi phục giao dịch và công nợ. Android SDK 36 đã biên dịch tài nguyên icon với bảy mật độ, adaptive từ API 26 và monochrome từ API 33.
+- Icon trong PR được dựng theo mô tả nền xanh ngọc và chữ M trắng. Chờ Owner đối chiếu với tệp thiết kế gốc.
+- Chờ xác nhận package theo Issue #3 và xác minh APK đang cài cùng keystore của Owner. APK phân phối, sao lưu keystore và nghiệm thu cài đè có dữ liệu trên thiết bị vẫn đang chờ.
+
 Build cá nhân 2 từ commit `fbaa3a6` đã qua Flutter analyze và 22 kiểm thử Flutter, gồm Cài đặt, sao lưu mã hóa và khôi phục. APK và AAB ARM64 đã được đóng gói, kiểm tra chữ ký, checksum và manifest. Cả hai gói bỏ quyền Internet. APK dùng cùng chứng thư với APK QA tải từ workspace.
 
 ### Hồ sơ bản QA trước

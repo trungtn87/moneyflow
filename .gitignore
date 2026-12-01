@@ -4,6 +4,8 @@
 .dev.vars
 *.jks
 *.keystore
+*.p12
+*.pfx
 key.properties
 node_modules/
 .wrangler/

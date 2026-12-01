@@ -2,7 +2,7 @@
 
 ## Android
 
-Để cài APK cá nhân, dùng thiết bị Android 7.0 trở lên hỗ trợ ARM64. Bản này dùng chứng thư MoneyFlow QA. Mở APK trực tiếp hoặc chạy `adb install -r MoneyFlow-personal-arm64.apk`. Có thể cài đè bản QA tải từ workspace bằng cùng chứng thư để giữ dữ liệu tại chỗ. Tạo sổ và nguồn tiền để bắt đầu ghi chép. Cài đặt có PIN tùy chọn, nhắc lịch, sao lưu mã hóa và khôi phục từ file.
+MoneyFlow hỗ trợ thiết bị Android 7.0 trở lên có ARM64. Với bản cài đè, giữ đúng applicationId `vn.moneyflow.moneyflow` và chứng thư ký của APK đang cài. Lưu bản APK phân phối gần nhất cùng versionCode, SHA-256 của APK và SHA-256 chứng thư trong hồ sơ phát hành của Owner. APK QA của CI dùng khóa tạm theo từng lượt chạy.
 
 Để build từ mã nguồn, dùng Flutter 3.50.1, Dart 3.14, JDK Temurin 21, SDK 35 và 36, build-tools 36.0.0, CMake 3.22.1 và NDK 28.2.13676358. Local Notifications 22.3.3 hỗ trợ compile SDK 36. Dòng 23 yêu cầu compile SDK 37.
 
@@ -12,10 +12,27 @@ flutter pub get --enforce-lockfile
 flutter analyze
 flutter test
 flutter build apk --debug --target-platform android-arm64
-flutter build appbundle --release
 ```
 
-Ký AAB phát hành bằng khóa upload của Owner đặt ngoài repository. Cấu hình biến môi trường `MONEYFLOW_KEYSTORE_FILE`, `MONEYFLOW_KEYSTORE_PASSWORD`, `MONEYFLOW_KEY_ALIAS` và `MONEYFLOW_KEY_PASSWORD`. Gradle tạo AAB unsigned khi khóa chưa được cấu hình.
+### Ký và build APK phát hành
+
+1. Lấy APK đang phân phối từ kho của Owner. Chạy `apksigner verify --verbose --print-certs previous.apk` và `aapt2 dump badging previous.apk` từ Android SDK Build Tools 36.0.0. Đối chiếu package, versionCode và SHA-256 chứng thư với hồ sơ phát hành. Với APK lấy từ thiết bị, dùng `adb shell pm path vn.moneyflow.moneyflow` để xác định đường dẫn, sau đó dùng `adb pull` để lấy APK.
+2. Dùng `keytool -list -v -keystore /đường/dẫn/keystore -alias <alias>` để đối chiếu certificate SHA-256 với APK cũ. Chỉ dùng khóa khi fingerprint trùng và Owner xác nhận khóa còn được kiểm soát an toàn. Nếu thiếu khóa hoặc chứng thư khác, dừng phát hành và báo Owner.
+3. Lưu keystore bên ngoài repo trong kho bí mật do Owner kiểm soát. Tạo hai bản sao lưu được mã hóa ở hai vị trí độc lập, quản lý mật khẩu trong kho bí mật và xác nhận mỗi bản sao có thể mở với cùng fingerprint. Giữ file keystore và mật khẩu ngoài GitHub, log CI và artifact. Khóa ký APK sideload cần được giữ cho mọi bản cập nhật. Nếu xuất bản qua Play App Signing, quản lý khóa upload và chứng thư ký ứng dụng Play theo hồ sơ riêng.
+4. Tăng build number sau dấu `+` của `version` trong `apps/mobile/pubspec.yaml`. Lấy versionCode trong APK gần nhất làm mốc thực tế, kể cả khi bản cũ đã dùng split APK. Bản ARM64 sideload dùng `--target-platform android-arm64` với một APK duy nhất.
+5. Nạp `MONEYFLOW_KEYSTORE_FILE`, `MONEYFLOW_KEYSTORE_PASSWORD`, `MONEYFLOW_KEY_ALIAS`, `MONEYFLOW_KEY_PASSWORD` và `MONEYFLOW_RELEASE_CERT_SHA256` từ môi trường ký của Owner. Đặt `ANDROID_HOME` trỏ đến Android SDK. Chạy lệnh dưới đây từ gốc repo.
+
+```sh
+bash scripts/build-android-release.sh /đường/dẫn/previous.apk
+```
+
+Gradle kiểm tra cấu hình ký và fingerprint. Script kiểm tra chữ ký của hai APK, package ID, versionCode tăng và ABI `arm64-v8a`. APK được tạo tại `apps/mobile/build/app/outputs/flutter-apk/app-release.apk`. Lưu log kiểm tra chữ ký và SHA-256 APK mà script in ra cùng hồ sơ phát hành.
+
+### Nghiệm thu cài đè
+
+Trên thiết bị thử ARM64, cài APK trước đó và tạo dữ liệu mẫu gồm sổ, nguồn tiền, giao dịch, công nợ, PIN và lịch nhắc. Bật widget và thông báo nếu đang kiểm thử các tính năng này. Ghi lại số dư, bút toán, dư nợ, ngày đến hạn, trạng thái widget và một lịch nhắc sắp đến. Xuất bản sao lưu mã hóa từ Cài đặt trước khi cập nhật.
+
+Cài APK đã xác minh bằng `adb install -r app-release.apk`. Mở app, nhập PIN đã có và đối soát các giá trị với bản trước. Kiểm tra widget, đường dẫn ghi nhanh, sinh trắc học nếu đã bật và một thông báo thực sự xuất hiện sau giờ hẹn. Ghi phiên bản Android, phiên bản APK trước/sau và kết quả từng mục. Giữ ứng dụng và dữ liệu khi gặp lỗi cài đặt, sau đó kiểm tra package, signer và versionCode. Thực hiện nghiệm thu trên máy Owner sau khi bài thử dữ liệu tổng hợp đạt.
 
 ## Hạ tầng cloud thử nghiệm trước đây
 
