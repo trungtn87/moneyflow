@@ -1,5 +1,27 @@
-# Nghiệm thu
+# Nghiệm thu và đối soát
 
-Kịch bản VND khởi tạo 20 triệu, nhận lương, chi ăn uống, chuyển tiền, vay, cho vay, trả gốc và lãi, rồi thu hồi gốc và lãi. Kỳ vọng tiền 35.400.000, phải thu 2.000.000, phải trả 8.000.000, tài sản ròng 29.400.000, thu 10.100.000 và chi 700.000 đồng.
+## Đối soát VND
 
-Kiểm tra bổ sung gồm thanh toán thẻ, trả góp, chỉnh sửa, hủy, hoàn tiền, liên sổ, định giá, qua kỳ, định kỳ retry, hai thiết bị, sao lưu và migration. Bằng chứng chạy nằm trong PROJECT_STATUS.
+Fixture [vietnam-ledger.json](../packages/contracts/fixtures/vietnam-ledger.json) được chạy trên SQLite và qua REST với PostgreSQL thật.
+
+| Chỉ tiêu | Mong đợi | SQLite | PostgreSQL |
+| --- | ---: | ---: | ---: |
+| Tổng tiền | 35.400.000 | 35.400.000 | 35.400.000 |
+| Phải thu | 2.000.000 | 2.000.000 | 2.000.000 |
+| Phải trả | 8.000.000 | 8.000.000 | 8.000.000 |
+| Tài sản ròng | 29.400.000 | 29.400.000 | 29.400.000 |
+| Thu nhập | 10.100.000 | 10.100.000 | 10.100.000 |
+| Chi tiêu | 700.000 | 700.000 | 700.000 |
+
+## Phép thử bổ sung
+
+| Kịch bản | Bằng chứng |
+| --- | --- |
+| Thẻ tín dụng, trả dư nợ, hoàn tiền, đảo qua tháng và năm, chuyển liên sổ, chia danh mục, định giá | Flutter SQLite unit tests |
+| Thử ghi bút toán thiếu cân bằng và truy cập chéo user hoặc book | PostgreSQL integration tests |
+| Chuyển liên sổ hợp lệ, retry sau commit, xung đột hai thiết bị và thu hồi phiên | REST với PostgreSQL thật và danh tính tổng hợp |
+| Retry lịch cuối tháng và replay có trang | Flutter SQLite unit tests |
+| Sao lưu mã hóa, checksum, sai mật khẩu, khôi phục rollback và nhập CSV trùng | Flutter unit tests |
+| Nhắc hạn hệ điều hành, sinh trắc học và widget launcher | Cần kiểm thử trên Android |
+| Xác thực email thật và đồng bộ hai thiết bị trên Worker đã triển khai | Cần nghiệm thu |
+| Ghi chi tiêu 3–5 giây, kiểm thử dữ liệu nhiều năm | Cần đo với thiết bị chạy APK |

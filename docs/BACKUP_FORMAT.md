@@ -1,0 +1,9 @@
+# Định dạng sao lưu
+
+JSON v1 gồm `data` chứa UTF-8 JSON mã hóa base64 và `sha256` là checksum base64 của các byte trước khi mã hóa. Payload gồm `version` và `events` theo thứ tự phát lại, dùng schema mutation trong OpenAPI. File dành cho di chuyển sổ tài chính giữa các bản cài. PIN, khóa SQLite, phiên đăng nhập và tùy chọn cục bộ nằm ngoài payload.
+
+File .mfbackup chứa `format`, salt 16 byte, nonce 12 byte, ciphertext và MAC 16 byte. Các trường byte mã hóa base64. Khóa AES-256 được dẫn xuất từ mật khẩu bằng PBKDF2-HMAC-SHA256 với 600.000 vòng. Giá trị format dùng làm dữ liệu xác thực bổ sung của AES-GCM. Chính sách nhập file giới hạn 15 MB.
+
+Khôi phục yêu cầu bộ dữ liệu trống và phát lại trong một transaction. Nếu một mutation sai, toàn bộ lần khôi phục rollback.
+
+CSV UTF-8 gồm `date,operation,amount,account_id,category,note,id`. Nhập hỗ trợ thu nhập và chi tiêu với tài khoản UUID đã tồn tại. Các dòng trùng theo UUID hoặc nội dung chuẩn hóa được loại ở phần xem trước.

@@ -1,3 +1,33 @@
-# Triển khai
+# Cài đặt và vận hành
 
-Flutter stable 3.50.1, Dart 3.14, JDK 21 và Android SDK 36. API dùng Node.js 24 và npm. Chạy `flutter pub get`, `flutter analyze`, `flutter test` và `flutter build apk --debug` từ apps/mobile.
+## Android
+
+Để cài APK thử nghiệm, dùng thiết bị Android 7.0 trở lên hỗ trợ ARM64. Mở APK trực tiếp hoặc chạy `adb install MoneyFlow-test-arm64.apk`. Tạo sổ và nguồn tiền để bắt đầu ghi chép. Có thể bật PIN, nhắc lịch và liên kết email từ Cài đặt.
+
+Để build từ mã nguồn, dùng Flutter 3.50.1, Dart 3.14, JDK Temurin 21, SDK 35 và 36, build-tools 36.0.0 và NDK 28.2.13676358.
+
+```sh
+cd apps/mobile
+flutter pub get --enforce-lockfile
+flutter analyze
+flutter test
+flutter build apk --debug --target-platform android-arm64
+flutter build appbundle --release
+```
+
+Ký AAB phát hành bằng khóa upload của Owner đặt ngoài repository. Cấu hình biến môi trường `MONEYFLOW_KEYSTORE_FILE`, `MONEYFLOW_KEYSTORE_PASSWORD`, `MONEYFLOW_KEY_ALIAS` và `MONEYFLOW_KEY_PASSWORD`. Gradle tạo AAB unsigned khi khóa chưa được cấu hình.
+
+## Cloud
+
+Worker `moneyflow-api` truy cập dự án Neon MoneyFlow vùng Singapore bằng HTTP driver. API mặc định dùng URL [moneyflow-api.trungtn87.workers.dev](https://moneyflow-api.trungtn87.workers.dev/health). Build khác có thể đặt `--dart-define=MONEYFLOW_API_URL=https://...`.
+
+1. Chạy `npm ci --prefix apps/api`.
+2. Dùng role migration và kết nối trực tiếp TLS trong `MIGRATION_DATABASE_URL` để chạy `node scripts/migrate.mjs`. Mỗi file migration được lưu SHA-256 và áp dụng trong transaction.
+3. Tạo role PostgreSQL `moneyflow_runtime` có LOGIN, NOINHERIT, mật khẩu ngẫu nhiên, rồi áp dụng `packages/database/grants.sql`.
+4. Bật Managed Better Auth trên nhánh Neon cần dùng và thêm origin Worker vào trusted domains. Kiểm tra cấp phát SMTP và luồng OTP trước khi cho người dùng liên kết.
+5. Thêm `DATABASE_URL` runtime và `RATE_KEY` bằng secret bindings. Đặt `NEON_AUTH_URL` và `AUTH_ORIGIN` bằng biến Worker. Triển khai bằng `npx wrangler deploy` từ `apps/api`.
+6. Kiểm tra `/health`, `/ready`, phản hồi 401 khi thiếu phiên và một kịch bản thật trên hai thiết bị.
+
+## Rollback
+
+Dùng phiên bản Worker trước từ Cloudflare Deployments nếu API phát sinh lỗi. Giữ migration đã áp dụng và sửa bằng migration tiến tới. Khôi phục PostgreSQL sang nhánh riêng rồi đối soát trước khi chuyển kết nối. APK thử nghiệm có thể cài lại qua cùng khóa ký và versionCode phù hợp. Xuất backup trước thao tác có thể xóa dữ liệu Android.
