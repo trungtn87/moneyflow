@@ -1,6 +1,10 @@
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:moneyflow/debt.dart';
+import 'package:moneyflow/device.dart';
 import 'package:moneyflow/main.dart' as app;
 
 void main() {
@@ -70,6 +74,57 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     await waitFor(tester, find.text('1.800.000 ₫'));
+
+    final scope = ProviderScope.containerOf(
+      tester.element(find.byType(app.MoneyFlow)),
+    );
+    final store = scope.read(app.storeProvider);
+    final accounts = await store.accounts();
+    final debt = accounts.singleWhere(
+      (account) => app.rowName(account) == 'Vay kiểm thử',
+    );
+    final cash = accounts.singleWhere(
+      (account) => app.rowName(account) == 'Tiền mặt',
+    );
+    final id = app.rowId(debt);
+    final detail = await store.debtDetails(id);
+    final book = debt['book_id'] as String;
+    final firstDay = loanDay(app.today);
+    Future<void> setMaturity(int days) async {
+      await store.saveItem('account_details', book, {
+        ...detail,
+        'due': loanDate(firstDay.add(Duration(days: days))),
+      }, id: id);
+      await updateDeviceSurfaces(store);
+    }
+
+    await store.setSetting('notifications', 'yes');
+    final plugin = FlutterLocalNotificationsPlugin();
+    Future<Set<int>> pending() async =>
+        (await plugin.pendingNotificationRequests())
+            .map((request) => request.id)
+            .toSet();
+    await setMaturity(40);
+    final first = await pending();
+    expect(first, hasLength(4));
+    await updateDeviceSurfaces(store);
+    expect(await pending(), first);
+    await setMaturity(41);
+    final revised = await pending();
+    expect(revised, hasLength(4));
+    expect(revised.intersection(first), isEmpty);
+
+    final due = (await store.debtDetails(id))['due'] as String;
+    await store.recordDebtPayment(
+      debt: id,
+      funding: app.rowId(cash),
+      principal: 1800000,
+      interest: 0,
+      date: app.today,
+      due: due,
+    );
+    await updateDeviceSurfaces(store);
+    expect(await pending(), isEmpty);
   });
 }
 

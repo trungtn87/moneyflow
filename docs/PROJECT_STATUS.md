@@ -54,5 +54,8 @@ Công nợ có màn hình danh sách, chi tiết, soạn điều khoản và ghi
 | Nghiệp vụ opening, số dư và backup mã hóa | PASS · Flutter SQLite, fixture tổng hợp |
 | Suy lãi, lịch ngân hàng, trả góp, gia hạn và vay lại | PASS · Flutter |
 | Kiểm tra ledger, rollback batch, retry và conflict | PASS · API với PostgreSQL 17 cô lập |
-| Android thật, quyền và lịch thông báo hệ điều hành | NOT TESTED |
+| Form 320 dp có bàn phím, lọc sổ, ẩn tiền, tối và Tổng quan | PASS · Flutter widget |
+| Replay và retry SQLite → API trên Neon QA | PASS · database QA riêng, 11 mutation và pull qua phiên thứ hai |
+| Sao lưu và phục hồi PostgreSQL | PASS · pg_dump và pg_restore trên database tổng hợp |
+| Android thật, yêu cầu/từ chối quyền và thông báo màn hình khóa | NOT TESTED |
 | Luồng OTP và đồng bộ từ hai Android qua Worker QA | NOT TESTED |

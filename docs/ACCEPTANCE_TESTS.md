@@ -46,6 +46,6 @@ Fixture [vietnam-ledger.json](../packages/contracts/fixtures/vietnam-ledger.json
 
 - `apps/mobile/test/debt_test.dart` kiểm tra fixture 500 triệu, 7 kỳ, 521 triệu; suy ngược 7,20%/năm theo kỳ và 7,30%/năm theo 30 ngày ACT/365; ACT/360, cuối tháng, năm nhuận, thay đổi lãi suất và dư gốc; sửa opening nhiều lần; thanh toán, hủy, gia hạn, vay lại; SQLite v1 → v2 và backup mã hóa.
 - `apps/mobile/test/debt_widget_test.dart` kiểm tra lọc sổ, prefill gốc, định dạng VND, lưu khi có bàn phím giả lập ở 320 dp với chữ lớn, tải lại chi tiết, date picker, tùy chọn lãi, ẩn tiền và theme tối.
-- `apps/mobile/integration_test/offline_entry_test.dart` kiểm tra ghi chi và thêm/sửa khoản nợ trên Android ở chế độ máy bay.
+- `apps/mobile/integration_test/offline_entry_test.dart` kiểm tra ghi chi, thêm/sửa khoản nợ và đối chiếu danh sách thông báo Android khi đổi hạn, tạo lại lịch và tất toán ở chế độ máy bay.
 - `apps/api/src/postgres.integration.test.ts` kiểm tra xung đột hai phiên, rollback khi metadata lỗi, retry cùng UUID và kéo đúng một sự kiện nguyên tử. `tests/migration-upgrade.test.mjs` nâng ledger có dữ liệu từ migration 003 qua 005.
 - Trên Android, xác nhận quyền thông báo được cấp hoặc bị từ chối. Đặt một kỳ lãi và ngày đáo hạn, thử tùy chọn 1/3/7 và 7/15/30 ngày, tắt thông báo, đổi hạn, trả đủ, khởi động lại, kiểm tra trùng lặp và nội dung màn hình khóa. Giờ nhắc phụ thuộc quyền và lịch chạy của hệ điều hành.

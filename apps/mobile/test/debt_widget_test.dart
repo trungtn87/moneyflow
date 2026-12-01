@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:moneyflow/debt.dart';
 import 'package:moneyflow/debt_page.dart';
 import 'package:moneyflow/finance.dart';
 import 'package:moneyflow/main.dart';
@@ -172,6 +173,125 @@ void main() {
       );
       expect(find.text('%/năm'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'monthly obligations use the selected book and liquid funds and respect privacy',
+    (tester) async {
+      final store = MoneyStore.memory();
+      addTearDown(store.close);
+      final (workspace, book) = (await tester.runAsync(() async {
+        await store.addBook('Sổ chính');
+        final book = rowId((await store.books()).single);
+        final cash = await store.addAccount(
+          book,
+          'Tiền',
+          AccountKind.cash,
+          initial: 10000000,
+        );
+        await store.addAccount(
+          book,
+          'Ngân hàng',
+          AccountKind.bank,
+          initial: 30000000,
+        );
+        await store.addAccount(
+          book,
+          'Ví',
+          AccountKind.wallet,
+          initial: 10000000,
+        );
+        await store.addAccount(
+          book,
+          'Tiết kiệm',
+          AccountKind.savings,
+          initial: 20000000,
+        );
+        await store.addAccount(
+          book,
+          'Đầu tư',
+          AccountKind.investment,
+          initial: 15000000,
+        );
+        final day = loanDay(today);
+        final due = loanDate(DateTime.utc(day.year, day.month + 1, 0));
+        final debt = await store.addAccount(
+          book,
+          'Khoản vay',
+          AccountKind.payable,
+          initial: 1000000,
+          details: {'due': due},
+        );
+        await store.addAccount(
+          book,
+          'Thẻ',
+          AccountKind.card,
+          initial: 800000,
+          details: {'due': due, 'statement_balance': 400000, 'limit': 40000000},
+        );
+        await store.addAccount(
+          book,
+          'Phải thu',
+          AccountKind.receivable,
+          initial: 700000,
+          details: {'due': due},
+        );
+        await store.recordDebtPayment(
+          debt: debt,
+          funding: cash,
+          principal: 100000,
+          interest: 0,
+          date: today,
+          due: due,
+        );
+        await store.addBook('Sổ phụ');
+        final other = rowId((await store.books()).last);
+        await store.addAccount(
+          other,
+          'Tiền bên sổ phụ',
+          AccountKind.cash,
+          initial: 100000000,
+        );
+        return (
+          Workspace(
+            await store.books(),
+            await store.accounts(),
+            [],
+            [],
+            [],
+            [],
+            await store.items('account_details'),
+          ),
+          book,
+        );
+      }))!;
+      final container = ProviderContainer(
+        overrides: [storeProvider.overrideWithValue(store)],
+      );
+      addTearDown(container.dispose);
+      container.read(activeBookProvider.notifier).select(book);
+      final panel = DebtObligations(workspace: workspace);
+      final data = (await tester.runAsync(() => panel.load(store, book)))!;
+      expect(
+        (data.principal, data.paid, data.remaining, data.cash),
+        (1400000, 100000, 1300000, 49900000),
+      );
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(home: Scaffold(body: panel)),
+        ),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 120)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('48.600.000 ₫'), findsOneWidget);
+      container.read(privacyProvider.notifier).toggle();
+      await tester.pumpAndSettle();
+      expect(find.text('48.600.000 ₫'), findsNothing);
+      expect(find.text('••••••'), findsWidgets);
     },
   );
 }

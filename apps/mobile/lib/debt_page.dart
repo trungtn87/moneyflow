@@ -1258,10 +1258,12 @@ class _DebtFormState extends ConsumerState<DebtForm> {
                 if (infer) setState(() {});
               },
             ),
-          if (widget.account != null)
+          if (widget.account != null) ...[
             const Text(
               'Sửa số tiền nhập sai lúc mở khoản nợ. Dùng Vay thêm hoặc Thanh toán để ghi dòng tiền.',
             ),
+            const SizedBox(height: 14),
+          ],
         ],
         if (type != AccountKind.card)
           SelectField<LoanMode>(
@@ -1361,13 +1363,15 @@ class _DebtFormState extends ConsumerState<DebtForm> {
             },
           ),
         ],
-        if (!widget.extend)
+        if (!widget.extend) ...[
+          const SizedBox(height: 12),
           TextFormField(
             controller: note,
             maxLength: 2000,
             maxLines: 2,
             decoration: const InputDecoration(labelText: 'Ghi chú'),
           ),
+        ],
         ExpansionTile(
           tilePadding: EdgeInsets.zero,
           title: const Text('Thiết lập nâng cao'),

@@ -26,8 +26,8 @@ DateTime anchoredLoanDay(DateTime date, int months, int anchor) {
   return DateTime.utc(last.year, last.month, anchor.clamp(1, last.day));
 }
 
-int _rounded(BigInt numerator, BigInt denominator) =>
-    ((numerator + denominator ~/ BigInt.two) ~/ denominator).toInt();
+BigInt _rounded(BigInt numerator, BigInt denominator) =>
+    (numerator + denominator ~/ BigInt.two) ~/ denominator;
 
 int inferLoanRate({
   required int principal,
@@ -54,8 +54,10 @@ int inferLoanRate({
     BigInt.from(interest) * BigInt.from(10000 * multiplier),
     BigInt.from(principal) * BigInt.from(duration),
   );
-  if (bp > 100000) throw ArgumentError('Lãi suất vượt 1.000%/năm.');
-  return bp;
+  if (bp > BigInt.from(100000)) {
+    throw ArgumentError('Lãi suất vượt 1.000%/năm.');
+  }
+  return bp.toInt();
 }
 
 typedef LoanRate = ({String effective, int bp});
@@ -270,7 +272,7 @@ List<LoanPeriod> loanSchedule(
                   terms.basis == LoanBasis.periodic ? terms.months : 1,
                 ),
             BigInt.from(10000 * denominator),
-          );
+          ).toInt();
     final locked = lockedPeriods[due];
     final plannedInterest =
         interestOverrides[due] ??

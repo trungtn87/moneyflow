@@ -85,6 +85,16 @@ void main() {
     );
     expect(infer(LoanBasis.periodic), 720);
     expect(infer(LoanBasis.act365, days: 30), 730);
+    expect(
+      () => inferLoanRate(
+        principal: 1,
+        interest: maxPosting,
+        months: 1,
+        basis: LoanBasis.act365,
+        days: 1,
+      ),
+      throwsArgumentError,
+    );
     expect(infer(LoanBasis.act360, days: 30), 720);
     expect(infer(LoanBasis.periodic, months: 3, interest: 9000000), 720);
     expect(infer(LoanBasis.periodic, months: 12, interest: 36000000), 720);
@@ -496,4 +506,95 @@ void main() {
       );
     },
   );
+
+  test('late partial installment stays at contracted principal and does not double count arrears', () async {
+    final store = MoneyStore.memory();
+    addTearDown(store.close);
+    await store.addBook('Sổ QA');
+    final book = (await store.books()).single['id'] as String;
+    final money = await store.addAccount(
+      book,
+      'Tiền mặt QA',
+      AccountKind.cash,
+      initial: 1000000,
+    );
+    const terms = LoanTerms(
+      mode: LoanMode.installment,
+      start: '2024-01-31',
+      firstDue: '2024-02-29',
+      maturity: '2024-04-30',
+      months: 1,
+      anchor: 31,
+      basis: LoanBasis.periodic,
+      flat: false,
+      bp: 0,
+    );
+    final debt = await store.addAccount(
+      book,
+      'Vay QA',
+      AccountKind.payable,
+      initial: 300000,
+      initialDate: terms.start,
+      details: {'loan': terms.toJson(), 'due': terms.maturity},
+    );
+    await store.recordDebtPayment(
+      debt: debt,
+      funding: money,
+      principal: 50000,
+      interest: 0,
+      date: '2024-03-07',
+      due: '2024-02-29',
+    );
+    final periods = await store.debtPeriods(debt, '2024-03-08');
+    expect(periods.map((p) => p.principal), [100000, 100000, 100000]);
+    expect(periods.map((p) => p.principalLeft), [50000, 100000, 100000]);
+    expect(periods.first.status('2024-03-08'), 'Quá hạn · Đã trả một phần');
+  });
+
+  test('settlement allocates actual interest across overdue periods and closes forecasts', () async {
+    final store = MoneyStore.memory();
+    addTearDown(store.close);
+    await store.addBook('Sổ QA');
+    final book = (await store.books()).single['id'] as String;
+    final money = await store.addAccount(
+      book,
+      'Tiền mặt QA',
+      AccountKind.cash,
+      initial: 700000000,
+    );
+    const terms = LoanTerms(
+      mode: LoanMode.interestOnly,
+      start: '2026-11-06',
+      firstDue: '2026-12-06',
+      maturity: '2027-06-06',
+      months: 1,
+      anchor: 6,
+      basis: LoanBasis.periodic,
+      flat: false,
+      bp: 720,
+    );
+    final debt = await store.addAccount(
+      book,
+      'Vay QA',
+      AccountKind.payable,
+      initial: 500000000,
+      initialDate: terms.start,
+      details: {'loan': terms.toJson(), 'due': terms.maturity},
+    );
+    await store.recordDebtPayment(
+      debt: debt,
+      funding: money,
+      principal: 500000000,
+      interest: 7000000,
+      date: '2027-01-16',
+      due: '2027-06-06',
+      settle: true,
+    );
+    final periods = await store.debtPeriods(debt, '2027-01-17');
+    expect(await store.debtBalance(debt), 0);
+    expect(periods.map((p) => p.interest), [3000000, 3000000, 1000000]);
+    expect(periods.every((p) => p.remaining == 0), isTrue);
+    final summary = FinancialSummary(await store.totals());
+    expect((summary.money, summary.expense), (193000000, 7000000));
+  });
 }
