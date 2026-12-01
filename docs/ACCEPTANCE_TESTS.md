@@ -32,3 +32,11 @@ Fixture [vietnam-ledger.json](../packages/contracts/fixtures/vietnam-ledger.json
 | Nhắc hạn hệ điều hành, sinh trắc học và widget launcher | Cần kiểm thử trên Android |
 | Xác thực email thật và đồng bộ hai ứng dụng Android qua Worker chính | Cần nghiệm thu |
 | Ghi chi tiêu 3–5 giây, kiểm thử dữ liệu nhiều năm | Cần đo với thiết bị chạy APK |
+
+## Kịch bản nghiệm thu trên Android
+
+1. Trên thiết bị ARM64 mới cài APK QA, bật chế độ máy bay. Tạo sổ, mở nguồn tiền 5.000.000 ₫ và ghi khoản chi 500.000 ₫. Đóng hẳn rồi mở lại ứng dụng. Số dư còn 4.500.000 ₫ và danh sách chỉ có một khoản chi.
+2. Bật mạng, liên kết sổ với email thử nghiệm và mở phiên cùng email trên thiết bị thứ hai. Kiểm tra sổ, lịch sử và sáu chỉ tiêu đối soát. Sửa cùng một giao dịch từ hai thiết bị, giữ thay đổi xung đột và kiểm tra số dư sau khi người dùng chọn bản áp dụng.
+3. Ngắt mạng quanh lúc gửi một batch rồi đóng ứng dụng. Bật mạng và mở lại. Kiểm tra outbox được xác nhận, mỗi giao dịch xuất hiện một lần và hai thiết bị có cùng số dư. Thu hồi phiên thiết bị thứ hai, thử đồng bộ lại rồi đăng nhập lại bằng OTP.
+4. Trên Android, bật PIN và sinh trắc học rồi đưa app vào nền qua thời gian tự khóa. Kiểm tra yêu cầu mở khóa, từ chối PIN sai và xác thực bằng hệ điều hành. Thêm widget vào launcher, kiểm tra hai liên kết nhập nhanh và chế độ ẩn tiền. Lập một khoản đến hạn, thử thông báo trước và sau khi tất toán.
+5. Xuất CSV và XLSX, mở file bằng công cụ đọc tương ứng và so sánh số tiền với báo cáo. Nhập một CSV đã xem trước hai lần và kiểm tra phát hiện trùng. Thử khôi phục bản sao lưu hợp lệ vào sổ có dữ liệu, sau đó thử file lỗi và đối soát dữ liệu sau lỗi.
