@@ -28,6 +28,7 @@ Fixture [vietnam-ledger.json](../packages/contracts/fixtures/vietnam-ledger.json
 | Drill-down thu/chi và tài sản ròng theo ledger, hoàn tiền tạo chi âm | Flutter SQLite test |
 | Dự báo hoàn tiền mặt và thanh toán thẻ ghi nhận đúng dấu, không tính hai lần | Flutter unit test |
 | Loại khoản nợ đã tất toán khỏi danh sách nhắc hạn | Flutter SQLite test |
+| Tạo sổ trên màn hình 320 × 640, rồi cập nhật số dư 5.000.000 ₫ và 4.500.000 ₫ sau hai lần ghi | Flutter widget test với SQLite |
 | Hợp nhất file vào sổ hiện có, bỏ dữ liệu trùng và rollback khi xung đột | Flutter SQLite test |
 | Báo cáo theo tháng và drill-down tháng cuối với 3.636 giao dịch trong 36 tháng | SQLite trong bộ nhớ trên máy build. Hai truy vấn mất 9 ms trong một lượt kiểm thử. |
 | Nhắc hạn hệ điều hành, sinh trắc học và widget launcher | Cần kiểm thử trên Android |

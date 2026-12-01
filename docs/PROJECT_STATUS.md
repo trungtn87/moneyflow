@@ -37,6 +37,6 @@
 
 ## Bản Android nghiệm thu
 
-Mã đóng gói tại commit `8772ec5`. APK và AAB dành cho ARM64 và cùng ký bằng chứng thư tự ký MoneyFlow QA. Android tối thiểu API 24 và target API 36. Đã kiểm tra chữ ký, checksum, cấu trúc AAB bằng bundletool và căn chỉnh thư viện native cho trang nhớ 16 KiB. Bộ ảnh gồm bốn màn hình render từ Flutter với dữ liệu tổng hợp riêng cho kiểm thử.
+Mã đóng gói tại commit `884c04a`. APK và AAB dành cho ARM64 và cùng ký bằng chứng thư tự ký MoneyFlow QA. Android tối thiểu API 24 và target API 36. Đã kiểm tra chữ ký, checksum, cấu trúc AAB bằng bundletool và căn chỉnh thư viện native cho trang nhớ 16 KiB. Bộ ảnh gồm bốn màn hình render từ Flutter với dữ liệu tổng hợp riêng cho kiểm thử.
 
-Flutter analyze và 20 kiểm thử Flutter qua. Tác vụ riêng kết xuất bốn ảnh cũng qua. Hai backend unit tests và kịch bản REST/PostgreSQL tích hợp qua. Gitleaks và npm audit qua. Bản Android từ CI được giữ trong thời hạn lưu artifact trên GitHub. Xem các lượt CI của [PR #1](https://github.com/trungtn87/moneyflow/pull/1/checks).
+Flutter analyze và 21 kiểm thử Flutter qua. Tác vụ riêng kết xuất bốn ảnh cũng qua. Hai backend unit tests, kiểm thử migration có dữ liệu và kịch bản REST/PostgreSQL tích hợp qua. Gitleaks và npm audit qua. Bản Android từ CI được giữ trong thời hạn lưu artifact trên GitHub. Xem các lượt CI của [PR #1](https://github.com/trungtn87/moneyflow/pull/1/checks).

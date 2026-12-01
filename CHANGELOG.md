@@ -11,4 +11,5 @@
 - Báo cáo mở danh sách bút toán theo loại, kỳ và sổ. Cơ cấu chi tiêu hiển thị giá trị âm khi hoàn tiền vượt chi.
 - Khôi phục có thể hợp nhất giao dịch tương thích vào sổ hiện có. Xung đột làm hủy toàn bộ lần khôi phục.
 - Khoản nợ đã tất toán rời danh sách nhắc hạn. Dự báo tiền mặt ghi nhận thời điểm thanh toán thẻ.
+- Nút tạo sổ hiển thị đầu màn hình trên thiết bị nhỏ. Các màn hình số dư cập nhật sau từng lần lưu giao dịch.
 - Xem [tiến độ](docs/PROJECT_STATUS.md) để biết những kịch bản còn cần nghiệm thu.
