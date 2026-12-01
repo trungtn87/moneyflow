@@ -2,6 +2,7 @@
 
 - Flutter có kiểm thử SQLite, quy tắc tài chính, SQLite mã hóa, định kỳ, backup/restore và widget UI trong `apps/mobile/test`.
 - PostgreSQL thật chạy các kịch bản REST trong `apps/api/src/postgres.integration.test.ts`. Kịch bản dùng danh tính tổng hợp với CSDL PostgreSQL thật.
+- `node --test tests/migration-upgrade.test.mjs` kiểm tra nâng migration 003 lên 004 sau khi đã ghi bút toán. `TEST_DATABASE_URL` phải trỏ tới PostgreSQL kiểm thử còn trống. Test rollback cả dữ liệu và schema khi kết thúc.
 - [Ma trận nghiệm thu](../docs/ACCEPTANCE_TESTS.md) theo dõi những phép thử cần Android hoặc dịch vụ cloud thật.
 
 ## Kiểm thử trên Neon và Cloudflare QA
