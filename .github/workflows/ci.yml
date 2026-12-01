@@ -82,7 +82,9 @@ jobs:
         with:
           api-level: 36
           arch: x86_64
-          target: google_apis
+          target: aosp_atd
+          cores: 4
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -no-metrics
           disable-animations: true
           script: adb shell svc wifi disable && adb shell svc data disable && cd apps/mobile && flutter test integration_test/offline_entry_test.dart
 
