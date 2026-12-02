@@ -1208,7 +1208,7 @@ Future<void> editAccountDialog(
                 AccountKind.receivable,
                 AccountKind.card,
               ].contains(type)
-            : type.isFunding,
+            : type.isMoney,
       )
       .toList();
   var book =
@@ -1811,7 +1811,8 @@ class _EntryPageState extends ConsumerState<EntryPage> {
     if (selected == null ||
         value == null ||
         value == 0 ||
-        value.abs() > maxPosting) {
+        value.abs() > maxPosting ||
+        (AccountKind.values.any((type) => counterpartMatches(operation, type)) && destination == null)) {
       setState(() => error = 'Nhập số tiền và chọn nguồn tiền phù hợp.');
       return;
     }
@@ -1942,6 +1943,8 @@ class _EntryPageState extends ConsumerState<EntryPage> {
         for (final tx in workspace.transactions.where(
           (tx) =>
               tx['operation'] == operation.name &&
+              (operation != Operation.expense && operation != Operation.income ||
+                tx['category'] == 'Khác' || choices.any((row) => rowName(row) == tx['category'])) &&
               sources.any((source) => source['id'] == tx['source_id']),
         )) {
           final label = (tx['note'] as String).isNotEmpty
@@ -2001,6 +2004,8 @@ class _EntryPageState extends ConsumerState<EntryPage> {
                         fee = 0;
                         cost = null;
                         splitInput = '';
+                        assetQuantity = '';
+                        fixed = false;
                       }),
                     ),
                 ],
@@ -2008,7 +2013,7 @@ class _EntryPageState extends ConsumerState<EntryPage> {
             else
               SectionLabel(operation.label),
             SelectField<String>(
-              label: 'Nguồn tiền / tài sản',
+              label: operation == Operation.revalue ? 'Tài sản' : 'Nguồn tiền',
               value: target,
               options: [
                 for (final a in sources)
