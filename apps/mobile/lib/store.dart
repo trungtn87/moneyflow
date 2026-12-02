@@ -393,80 +393,141 @@ class MoneyStore extends GeneratedDatabase {
 
   static const _deletedIcon = '__deleted__';
   static const internalCategories = {
-    'Lãi vay', 'Lãi cho vay', 'Phí chuyển tiền', 'Lãi lỗ bán tài sản',
+    'Lãi vay',
+    'Lãi cho vay',
+    'Phí chuyển tiền',
+    'Lãi lỗ bán tài sản',
   };
 
   Future<void> _assertDeletable(String id) async {
-    final account = (await rows('SELECT * FROM accounts WHERE id=?', [id])).single;
+    final account = (await rows('SELECT * FROM accounts WHERE id=?', [
+      id,
+    ])).single;
     final type = AccountKind.values.byName(account['kind'] as String);
-    if ((!type.isMoney && type != AccountKind.asset &&
-        type != AccountKind.income && type != AccountKind.expense) ||
+    if ((!type.isMoney &&
+            type != AccountKind.asset &&
+            type != AccountKind.income &&
+            type != AccountKind.expense) ||
         (type == AccountKind.income || type == AccountKind.expense) &&
-        (account['name'] == 'Khác' || internalCategories.contains(account['name']))) {
+            (account['name'] == 'Khác' ||
+                internalCategories.contains(account['name']))) {
       throw StateError('Không thể xóa mục hệ thống.');
     }
-    if ((await rows('SELECT 1 FROM entries WHERE account_id=? LIMIT 1', [id])).isNotEmpty ||
-        (await rows('SELECT 1 FROM transactions WHERE source_id=? OR counterpart_id=? LIMIT 1', [id, id])).isNotEmpty ||
-        (await rows('SELECT 1 FROM items WHERE id<>? AND instr(data,?)>0 LIMIT 1', [id, jsonEncode(id)])).isNotEmpty) {
+    if ((await rows('SELECT 1 FROM entries WHERE account_id=? LIMIT 1', [
+          id,
+        ])).isNotEmpty ||
+        (await rows(
+          'SELECT 1 FROM transactions WHERE source_id=? OR counterpart_id=? LIMIT 1',
+          [id, id],
+        )).isNotEmpty ||
+        (await rows(
+          'SELECT 1 FROM items WHERE id<>? AND instr(data,?)>0 LIMIT 1',
+          [id, jsonEncode(id)],
+        )).isNotEmpty) {
       throw StateError('Đã có giao dịch hoặc liên kết. Hãy ẩn thay vì xóa.');
     }
   }
 
   Future<void> deleteAccount(String id) => change(() async {
-    final current = (await rows('SELECT * FROM accounts WHERE id=?', [id])).single;
+    final current = (await rows('SELECT * FROM accounts WHERE id=?', [
+      id,
+    ])).single;
     if (current['icon'] == _deletedIcon) return;
     await _assertDeletable(id);
     final revision = current['revision'] as int;
-    await write('UPDATE accounts SET archived=1,icon=?,revision=? WHERE id=?',
-      [_deletedIcon, revision + 1, id]);
+    await write('UPDATE accounts SET archived=1,icon=?,revision=? WHERE id=?', [
+      _deletedIcon,
+      revision + 1,
+      id,
+    ]);
     await enqueue('account', id, revision, {
-      ...current, 'archived': 1, 'icon': _deletedIcon, 'revision': revision + 1,
+      ...current,
+      'archived': 1,
+      'icon': _deletedIcon,
+      'revision': revision + 1,
     });
   });
 
   // Correct a mistaken opening without rewriting any historical ledger entry.
   // It remains available as an archived account with a zero balance.
   Future<void> cancelOpeningAndArchive(String id) => change(() async {
-    final current = (await rows('SELECT * FROM accounts WHERE id=?', [id])).single;
+    final current = (await rows('SELECT * FROM accounts WHERE id=?', [
+      id,
+    ])).single;
     final type = AccountKind.values.byName(current['kind'] as String);
-    if ((!type.isMoney && type != AccountKind.asset) || current['icon'] == _deletedIcon) {
+    if ((!type.isMoney && type != AccountKind.asset) ||
+        current['icon'] == _deletedIcon) {
       throw StateError('Không thể điều chỉnh mục này.');
     }
     final history = await rows(
       'SELECT DISTINCT t.* FROM transactions t JOIN entries e ON e.transaction_id=t.id WHERE e.account_id=?',
       [id],
     );
-    if (history.length != 1 || history.single['operation'] != 'opening' ||
-        history.single['revision'] != 1 || history.single['reversal_of'] != null ||
+    if (history.length != 1 ||
+        history.single['operation'] != 'opening' ||
+        history.single['revision'] != 1 ||
+        history.single['reversal_of'] != null ||
         history.single['source_id'] != id ||
-        (await rows('SELECT 1 FROM items WHERE id<>? AND instr(data,?)>0 LIMIT 1',
-          [id, jsonEncode(id)])).isNotEmpty) {
-      throw StateError('Chỉ áp dụng khi có duy nhất số dư đầu kỳ và không có liên kết.');
+        (await rows(
+          'SELECT 1 FROM items WHERE id<>? AND instr(data,?)>0 LIMIT 1',
+          [id, jsonEncode(id)],
+        )).isNotEmpty) {
+      throw StateError(
+        'Chỉ áp dụng khi có duy nhất số dư đầu kỳ và không có liên kết.',
+      );
     }
-    final balance = (await rows('SELECT COALESCE(SUM(debit-credit),0) AS balance FROM entries WHERE account_id=?', [id])).single['balance'] as int;
+    final balance =
+        (await rows(
+              'SELECT COALESCE(SUM(debit-credit),0) AS balance FROM entries WHERE account_id=?',
+              [id],
+            )).single['balance']
+            as int;
     if (balance == 0) throw StateError('Số dư đã bằng 0.');
-    await _recordInput(type == AccountKind.asset ? Operation.revalue : Operation.adjustment,
-      -balance, id, note: 'Điều chỉnh số dư đầu kỳ nhập nhầm',
-      date: history.single['business_date'] as String);
+    await _recordInput(
+      type == AccountKind.asset ? Operation.revalue : Operation.adjustment,
+      -balance,
+      id,
+      note: 'Điều chỉnh số dư đầu kỳ nhập nhầm',
+      date: history.single['business_date'] as String,
+    );
     final revision = current['revision'] as int;
-    await write('UPDATE accounts SET archived=1,revision=? WHERE id=?', [revision + 1, id]);
+    await write('UPDATE accounts SET archived=1,revision=? WHERE id=?', [
+      revision + 1,
+      id,
+    ]);
     await enqueue('account', id, revision, {
-      ...current, 'archived': 1, 'revision': revision + 1,
+      ...current,
+      'archived': 1,
+      'revision': revision + 1,
     });
   });
 
-  Future<String> addCategory(String book, AccountKind type, String name, {String icon = 'category'}) => change(() async {
+  Future<String> addCategory(
+    String book,
+    AccountKind type,
+    String name, {
+    String icon = 'category',
+  }) => change(() async {
     name = name.trim();
     if ((type != AccountKind.income && type != AccountKind.expense) ||
-        name.isEmpty || name.length > 120 || internalCategories.contains(name) || name == 'Khác' || icon == _deletedIcon || icon.length > 64) {
+        name.isEmpty ||
+        name.length > 120 ||
+        internalCategories.contains(name) ||
+        name == 'Khác' ||
+        icon == _deletedIcon ||
+        icon.length > 64) {
       throw ArgumentError('Tên danh mục không hợp lệ.');
     }
-    if ((await rows('SELECT id FROM accounts WHERE book_id=? AND kind=? AND lower(name)=lower(?) AND icon<>?',
-      [book, type.name, name, _deletedIcon])).isNotEmpty) {
+    if ((await rows(
+      'SELECT id FROM accounts WHERE book_id=? AND kind=? AND lower(name)=lower(?) AND icon<>?',
+      [book, type.name, name, _deletedIcon],
+    )).isNotEmpty) {
       throw StateError('Danh mục đã tồn tại.');
     }
     final canonical = ids.v5(book, '${type.name}:$name');
-    final prior = (await rows('SELECT * FROM accounts WHERE id=?', [canonical])).firstOrNull;
+    final prior = (await rows('SELECT * FROM accounts WHERE id=?', [
+      canonical,
+    ])).firstOrNull;
     if (prior != null && prior['icon'] != _deletedIcon) {
       throw StateError('Tên này thuộc một danh mục đã đổi tên.');
     }
@@ -475,40 +536,68 @@ class MoneyStore extends GeneratedDatabase {
     return id;
   });
 
-  Future<void> renameCategory(String id, String name, {String? icon, bool? archived}) => change(() async {
-    final current = (await rows('SELECT * FROM accounts WHERE id=?', [id])).single;
+  Future<void> renameCategory(
+    String id,
+    String name, {
+    String? icon,
+    bool? archived,
+  }) => change(() async {
+    final current = (await rows('SELECT * FROM accounts WHERE id=?', [
+      id,
+    ])).single;
     final type = AccountKind.values.byName(current['kind'] as String);
     name = name.trim();
     if ((type != AccountKind.income && type != AccountKind.expense) ||
-        current['icon'] == _deletedIcon || current['name'] == 'Khác' ||
-        internalCategories.contains(current['name']) || internalCategories.contains(name) ||
-        name == 'Khác' || name.isEmpty || name.length > 120) {
+        current['icon'] == _deletedIcon ||
+        current['name'] == 'Khác' ||
+        internalCategories.contains(current['name']) ||
+        internalCategories.contains(name) ||
+        name == 'Khác' ||
+        name.isEmpty ||
+        name.length > 120) {
       throw ArgumentError('Danh mục không hợp lệ hoặc là danh mục mặc định.');
     }
     if (name != current['name'] &&
-        (await rows('SELECT 1 FROM entries WHERE account_id=? LIMIT 1', [id])).isNotEmpty) {
-      throw StateError('Danh mục đã có giao dịch. Bạn có thể ẩn hoặc đổi biểu tượng.');
+        (await rows('SELECT 1 FROM entries WHERE account_id=? LIMIT 1', [
+          id,
+        ])).isNotEmpty) {
+      throw StateError(
+        'Danh mục đã có giao dịch. Bạn có thể ẩn hoặc đổi biểu tượng.',
+      );
     }
     final book = current['book_id'] as String;
-    if ((await rows('SELECT id FROM accounts WHERE book_id=? AND kind=? AND lower(name)=lower(?) AND id<>? AND icon<>?',
-      [book, type.name, name, id, _deletedIcon])).isNotEmpty) {
+    if ((await rows(
+      'SELECT id FROM accounts WHERE book_id=? AND kind=? AND lower(name)=lower(?) AND id<>? AND icon<>?',
+      [book, type.name, name, id, _deletedIcon],
+    )).isNotEmpty) {
       throw StateError('Danh mục đã tồn tại.');
     }
     final canonical = ids.v5(book, '${type.name}:$name');
-    if (canonical != id && (await rows('SELECT id FROM accounts WHERE id=? AND icon<>?',
-      [canonical, _deletedIcon])).isNotEmpty) {
+    if (canonical != id &&
+        (await rows('SELECT id FROM accounts WHERE id=? AND icon<>?', [
+          canonical,
+          _deletedIcon,
+        ])).isNotEmpty) {
       throw StateError('Tên này thuộc một danh mục đã đổi tên.');
     }
     final nextIcon = icon ?? current['icon'] as String;
     if (nextIcon == _deletedIcon || nextIcon.length > 64) {
       throw ArgumentError('Biểu tượng không hợp lệ.');
     }
-    final flag = archived == null ? current['archived'] as int : (archived ? 1 : 0);
+    final flag = archived == null
+        ? current['archived'] as int
+        : (archived ? 1 : 0);
     final revision = current['revision'] as int;
-    await write('UPDATE accounts SET name=?,icon=?,archived=?,revision=? WHERE id=?',
-      [name, nextIcon, flag, revision + 1, id]);
+    await write(
+      'UPDATE accounts SET name=?,icon=?,archived=?,revision=? WHERE id=?',
+      [name, nextIcon, flag, revision + 1, id],
+    );
     await enqueue('account', id, revision, {
-      ...current, 'name': name, 'icon': nextIcon, 'archived': flag, 'revision': revision + 1,
+      ...current,
+      'name': name,
+      'icon': nextIcon,
+      'archived': flag,
+      'revision': revision + 1,
     });
   });
 
@@ -521,7 +610,9 @@ class MoneyStore extends GeneratedDatabase {
       if (named != null) return named['id'] as String;
     }
     final id = ids.v5(book, '${kind.name}:$name');
-    final prior = (await rows('SELECT * FROM accounts WHERE id=?', [id])).firstOrNull;
+    final prior = (await rows('SELECT * FROM accounts WHERE id=?', [
+      id,
+    ])).firstOrNull;
     if (prior == null) {
       await _insertAccount(id, book, name, kind, '#16805D', 'category');
     } else if (prior['icon'] == _deletedIcon) {
@@ -1927,7 +2018,9 @@ class MoneyStore extends GeneratedDatabase {
         AccountKind.values.byName(payload['kind'] as String);
         final deleted = payload['icon'] == _deletedIcon;
         if (current.isNotEmpty && current.single['icon'] == _deletedIcon) {
-          if (deleted && fields.every((key) => current.single[key] == payload[key])) return;
+          if (deleted &&
+              fields.every((key) => current.single[key] == payload[key]))
+            return;
           throw StateError('Không thể khôi phục mục đã xóa.');
         }
         if (deleted) {

@@ -18,9 +18,14 @@ const categoryIcons = <String, IconData>{
 
 IconData categoryIcon(String? key) => categoryIcons[key] ?? Icons.label_outline;
 
-List<DataRowMap> userCategories(Workspace workspace, String? book, AccountKind type) => [
+List<DataRowMap> userCategories(
+  Workspace workspace,
+  String? book,
+  AccountKind type,
+) => [
   for (final row in workspace.accounts)
-    if (row['book_id'] == book && kind(row) == type &&
+    if (row['book_id'] == book &&
+        kind(row) == type &&
         rowName(row) != 'Khác' &&
         !MoneyStore.internalCategories.contains(rowName(row)))
       row,
@@ -52,7 +57,11 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                PaddedField(label: 'Tên', initial: name, onChanged: (v) => name = v),
+                PaddedField(
+                  label: 'Tên',
+                  initial: name,
+                  onChanged: (v) => name = v,
+                ),
                 Wrap(
                   spacing: 4,
                   children: [
@@ -60,35 +69,54 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
                       IconButton(
                         tooltip: entry.key,
                         isSelected: icon == entry.key,
-                        onPressed: busy ? null : () => set(() => icon = entry.key),
+                        onPressed: busy
+                            ? null
+                            : () => set(() => icon = entry.key),
                         icon: Icon(entry.value),
                       ),
                   ],
                 ),
-                if (error != null) Text(error!, style: const TextStyle(color: red)),
+                if (error != null)
+                  Text(error!, style: const TextStyle(color: red)),
               ],
             ),
           ),
           actions: [
-            TextButton(onPressed: busy ? null : () => Navigator.pop(dialog), child: const Text('Hủy')),
+            TextButton(
+              onPressed: busy ? null : () => Navigator.pop(dialog),
+              child: const Text('Hủy'),
+            ),
             FilledButton(
-              onPressed: busy ? null : () async {
-                set(() { busy = true; error = null; });
-                try {
-                  if (row == null) {
-                    await store.addCategory(book, type, name, icon: icon);
-                  } else {
-                    await store.renameCategory(rowId(row), name, icon: icon);
-                  }
-                  if (dialog.mounted) Navigator.pop(dialog);
-                } catch (e) {
-                  if (dialog.mounted) set(() {
-                    busy = false;
-                    error = e is StateError ? e.message : e is ArgumentError
-                        ? e.message.toString() : 'Không thể lưu danh mục.';
-                  });
-                }
-              },
+              onPressed: busy
+                  ? null
+                  : () async {
+                      set(() {
+                        busy = true;
+                        error = null;
+                      });
+                      try {
+                        if (row == null) {
+                          await store.addCategory(book, type, name, icon: icon);
+                        } else {
+                          await store.renameCategory(
+                            rowId(row),
+                            name,
+                            icon: icon,
+                          );
+                        }
+                        if (dialog.mounted) Navigator.pop(dialog);
+                      } catch (e) {
+                        if (dialog.mounted)
+                          set(() {
+                            busy = false;
+                            error = e is StateError
+                                ? e.message
+                                : e is ArgumentError
+                                ? e.message.toString()
+                                : 'Không thể lưu danh mục.';
+                          });
+                      }
+                    },
               child: const Text('Lưu'),
             ),
           ],
@@ -107,8 +135,14 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
           title: const Text('Xóa danh mục?'),
           content: Text('Xóa ${rowName(row)} nếu chưa phát sinh giao dịch.'),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Hủy')),
-            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Xóa')),
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Xóa'),
+            ),
           ],
         ),
       );
@@ -118,12 +152,21 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
       if (action == 'delete') {
         await store.deleteAccount(rowId(row));
       } else {
-        await store.renameCategory(rowId(row), rowName(row), archived: row['archived'] != 1);
+        await store.renameCategory(
+          rowId(row),
+          rowName(row),
+          archived: row['archived'] != 1,
+        );
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(e is StateError ? e.message : 'Không thể thay đổi danh mục.'),
-      ));
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e is StateError ? e.message : 'Không thể thay đổi danh mục.',
+            ),
+          ),
+        );
     }
   }
 
@@ -135,7 +178,10 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
       onSelected: (action) => perform(row, action, book),
       itemBuilder: (_) => [
         const PopupMenuItem(value: 'edit', child: Text('Chỉnh sửa')),
-        PopupMenuItem(value: 'archive', child: Text(row['archived'] == 1 ? 'Hiện lại' : 'Ẩn')),
+        PopupMenuItem(
+          value: 'archive',
+          child: Text(row['archived'] == 1 ? 'Hiện lại' : 'Ẩn'),
+        ),
         const PopupMenuItem(value: 'delete', child: Text('Xóa')),
       ],
     ),
@@ -147,32 +193,52 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
     body: WorkspaceView(
       builder: (context, workspace) {
         final book = workspace.books.any((b) => rowId(b) == selectedBook)
-            ? selectedBook : workspace.books.firstOrNull?['id'] as String?;
-        if (book == null) return const Center(child: Text('Tạo nguồn tiền trước khi quản lý danh mục.'));
+            ? selectedBook
+            : workspace.books.firstOrNull?['id'] as String?;
+        if (book == null)
+          return const Center(
+            child: Text('Tạo nguồn tiền trước khi quản lý danh mục.'),
+          );
         final rows = userCategories(workspace, book, type);
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
             if (workspace.books.length > 1)
               SelectField<String>(
-                label: 'Sổ tài chính', value: book,
-                options: [for (final b in workspace.books) (rowId(b), rowName(b))],
+                label: 'Sổ tài chính',
+                value: book,
+                options: [
+                  for (final b in workspace.books) (rowId(b), rowName(b)),
+                ],
                 onChanged: (v) => setState(() => selectedBook = v),
               ),
-            Wrap(spacing: 8, children: [
-              for (final option in [AccountKind.expense, AccountKind.income])
-                ChoiceChip(
-                  label: Text(option == AccountKind.expense ? 'Chi tiêu' : 'Thu nhập'),
-                  selected: type == option,
-                  onSelected: (_) => setState(() => type = option),
-                ),
-            ]),
-            const ListTile(leading: Icon(Icons.label_outline), title: Text('Khác'), subtitle: Text('Mặc định')),
-            for (final row in rows.where((r) => r['archived'] == 0)) tile(row, book),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final option in [AccountKind.expense, AccountKind.income])
+                  ChoiceChip(
+                    label: Text(
+                      option == AccountKind.expense ? 'Chi tiêu' : 'Thu nhập',
+                    ),
+                    selected: type == option,
+                    onSelected: (_) => setState(() => type = option),
+                  ),
+              ],
+            ),
+            const ListTile(
+              leading: Icon(Icons.label_outline),
+              title: Text('Khác'),
+              subtitle: Text('Mặc định'),
+            ),
+            for (final row in rows.where((r) => r['archived'] == 0))
+              tile(row, book),
             if (rows.any((r) => r['archived'] == 1))
               ExpansionTile(
                 title: const Text('Đã ẩn'),
-                children: [for (final row in rows.where((r) => r['archived'] == 1)) tile(row, book)],
+                children: [
+                  for (final row in rows.where((r) => r['archived'] == 1))
+                    tile(row, book),
+                ],
               ),
             FilledButton.icon(
               onPressed: () => edit(book),

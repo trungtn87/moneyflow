@@ -170,12 +170,15 @@ class PlanningPage extends ConsumerWidget {
                     editPlan(context, ref, workspace, area, prior: row),
               ),
             if (area == 'asset') ...[
-              if (!assets.any((a) => a['archived'] == 0)) const Panel(child: Text('Chưa có tài sản.')),
+              if (!assets.any((a) => a['archived'] == 0))
+                const Panel(child: Text('Chưa có tài sản.')),
               if (assets.any((a) => a['archived'] == 0))
                 Panel(
                   child: Column(
                     children: [
-                      for (final asset in assets.where((a) => a['archived'] == 0))
+                      for (final asset in assets.where(
+                        (a) => a['archived'] == 0,
+                      ))
                         AccountTile(
                           asset,
                           showBook: workspace.books.length > 1,
@@ -191,7 +194,12 @@ class PlanningPage extends ConsumerWidget {
                   title: const Text('Tài sản đã ẩn'),
                   children: [
                     for (final asset in assets.where((a) => a['archived'] == 1))
-                      AccountTile(asset, menu: accountMenu(context, ref, workspace, asset), onTap: () => showAccount(context, ref, workspace, asset)),
+                      AccountTile(
+                        asset,
+                        menu: accountMenu(context, ref, workspace, asset),
+                        onTap: () =>
+                            showAccount(context, ref, workspace, asset),
+                      ),
                   ],
                 ),
             ],

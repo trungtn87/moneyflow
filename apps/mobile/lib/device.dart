@@ -580,9 +580,9 @@ class SettingsPage extends ConsumerWidget {
               leading: const Icon(Icons.category_outlined),
               title: const Text('Quản lý danh mục'),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => const CategoriesPage(),
-              )),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const CategoriesPage()),
+              ),
             ),
           ),
           const SectionLabel('Giao diện'),
