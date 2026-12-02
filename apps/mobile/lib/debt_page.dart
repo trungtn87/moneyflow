@@ -1255,24 +1255,22 @@ class _DebtFormState extends ConsumerState<DebtForm> {
       error: error,
       children: [
         if (widget.account == null) ...[
-          if (widget.books.length > 1) SelectField(
-            label: 'Sổ tài chính',
-            value: book,
-            options: [
-              for (final row in widget.books) (rowId(row), rowName(row)),
-            ],
-            onChanged: (value) {
-              if (value != null) setState(() => book = value);
-            },
-          ),
+          if (widget.books.length > 1)
+            SelectField(
+              label: 'Sổ tài chính',
+              value: book,
+              options: [
+                for (final row in widget.books) (rowId(row), rowName(row)),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => book = value);
+              },
+            ),
           SelectField(
             label: 'Loại công nợ',
             value: type,
             options: [
-              for (final type in [
-                AccountKind.payable,
-                AccountKind.receivable,
-              ])
+              for (final type in [AccountKind.payable, AccountKind.receivable])
                 (type, type.label),
             ],
             onChanged: (value) {

@@ -80,3 +80,7 @@ Công nợ có màn hình danh sách, chi tiết, soạn điều khoản và ghi
 | Worker QA và OTP sai | PASS · `/ready` trả protocol 2, API yêu cầu phiên và từ chối mã OTP sai |
 | Android mới khôi phục từ Neon, OTP email thật, gián đoạn mạng giữa hai thiết bị và cài đè bằng khóa chính thức | NOT TESTED |
 | APK phát hành, kiểm tra bản đang cài và triển khai production | BLOCKED · Chờ nghiệm thu Android, phiên OTP thật và cấu hình ký trong môi trường Owner |
+
+## Issue #8 · Thu gọn app cá nhân
+
+PR #9 đang ở nhánh nghiệm thu: bỏ lối vào ngân sách, tiết kiệm, định kỳ và dự báo, bỏ đăng ký widget, giữ nhắc hạn công nợ, một sổ mặc định cho dữ liệu mới, giữ dữ liệu nhiều sổ/thẻ cũ để đối soát và thanh toán. Không thay đổi schema, ID hay khóa ký. Kiểm thử CI và nâng cấp Android thực tế chưa được xác nhận; không thay đổi Gate.

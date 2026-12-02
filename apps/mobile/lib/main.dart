@@ -1634,8 +1634,6 @@ class _EntryPageState extends ConsumerState<EntryPage> {
   int fee = 0;
   int? cost;
   String assetQuantity = '';
-  int installmentPeriods = 0, installmentRate = 0;
-  String installmentDue = '';
   bool saving = false, more = false, fixed = false, loaded = false;
   String? error;
 
@@ -1685,10 +1683,6 @@ class _EntryPageState extends ConsumerState<EntryPage> {
     assetQuantity = units == 0 ? '' : formatAssetUnits(units);
     cost = parameters['carryingValue'] as int?;
     businessTime = parameters['businessTime'] as String? ?? '';
-    final installments = cardInstallmentFromJson(parameters['cardPlan']);
-    installmentPeriods = installments?.periods ?? 0;
-    installmentDue = installments?.firstDue ?? '';
-    installmentRate = installments?.annualBasisPoints ?? 0;
     splitInput = (parameters['splits'] as List)
         .map((split) => '${split['name']}:${split['amount']}')
         .join(', ');
@@ -1698,17 +1692,11 @@ class _EntryPageState extends ConsumerState<EntryPage> {
         fee > 0 ||
         cost != null ||
         splitInput.isNotEmpty ||
-        businessTime.isNotEmpty ||
-        installmentPeriods > 0;
+        businessTime.isNotEmpty;
     loaded = true;
   }
 
-  Future<void> save(
-    bool again,
-    String? selected,
-    String? destination, {
-    required bool card,
-  }) async {
+  Future<void> save(bool again, String? selected, String? destination) async {
     loaded = true;
     final value = int.tryParse(amount.text.replaceAll('.', ''));
     if (selected == null ||
@@ -1818,7 +1806,6 @@ class _EntryPageState extends ConsumerState<EntryPage> {
             sources.where((a) => a['id'] == source).firstOrNull ??
             sources.firstOrNull;
         final target = selected == null ? null : rowId(selected);
-        final isCard = selected != null && kind(selected) == AccountKind.card;
         final others = available
             .where(
               (a) =>
@@ -1876,7 +1863,7 @@ class _EntryPageState extends ConsumerState<EntryPage> {
                 ),
                 onSubmitted: (_) => saving
                     ? null
-                    : save(false, target, destination, card: isCard),
+                    : save(false, target, destination),
               ),
             ),
             const SizedBox(height: 12),
@@ -2098,14 +2085,14 @@ class _EntryPageState extends ConsumerState<EntryPage> {
             FilledButton.icon(
               onPressed: saving
                   ? null
-                  : () => save(false, target, destination, card: isCard),
+                  : () => save(false, target, destination),
               icon: const Icon(Icons.check),
               label: const Text('Lưu giao dịch'),
             ),
             TextButton(
               onPressed: saving
                   ? null
-                  : () => save(true, target, destination, card: isCard),
+                  : () => save(true, target, destination),
               child: const Text('Lưu và thêm giao dịch'),
             ),
           ],
