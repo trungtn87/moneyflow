@@ -3,12 +3,10 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:home_widget/home_widget.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:timezone/data/latest.dart' as zones;
 import 'package:timezone/timezone.dart' as tz;
@@ -115,8 +113,6 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
   DateTime? pausedAt;
   Timer? idle, refresh, cloudPoll;
   StreamSubscription<void>? databaseSubscription;
-  StreamSubscription<Uri?>? launcherSubscription;
-  Operation? queuedOperation;
   String error = '';
   Duration timeout = const Duration(minutes: 5);
 
@@ -156,17 +152,6 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
       databaseSubscription = store.changes.stream.listen(
         (_) => scheduleRefresh(),
       );
-      if (defaultTargetPlatform == TargetPlatform.android) {
-        try {
-          launcherSubscription = HomeWidget.widgetClicked.listen(
-            handleLauncher,
-            onError: (Object _) {},
-          );
-          handleLauncher(await HomeWidget.initiallyLaunchedFromHomeWidget());
-        } catch (_) {
-          // The widget launcher is optional. The local ledger is already open.
-        }
-      }
       if (cloudConfigured) {
         cloudPoll = Timer.periodic(const Duration(seconds: 45), (_) {
           if (!locked && !background && mounted) {
@@ -182,22 +167,6 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
           error = 'Không thể mở dữ liệu trên thiết bị.';
         });
       }
-    }
-  }
-
-  void handleLauncher(Uri? uri) {
-    final operation = switch (uri?.queryParameters['type']) {
-      'income' => Operation.income,
-      'expense' => Operation.expense,
-      _ => null,
-    };
-    if (operation == null || !mounted) return;
-    if (!ready || locked) {
-      queuedOperation = operation;
-    } else {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) widget.onQuickEntry(operation);
-      });
     }
   }
 
@@ -250,14 +219,9 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
     if (refreshing || locked || !mounted) return;
     refreshing = true;
     try {
-      await generateDue(store, through: today);
-    } catch (_) {
-      // A schedule with invalid references can be corrected in the calendar.
-    }
-    try {
       await updateDeviceSurfaces(store);
     } catch (_) {
-      // Widget and notification facilities are optional on this device.
+      // Notifications are optional on this device.
     }
     try {
       if (!mounted) return;
@@ -286,11 +250,6 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
     });
     resetIdle();
     scheduleRefresh();
-    final queued = queuedOperation;
-    queuedOperation = null;
-    if (queued != null) {
-      handleLauncher(Uri(queryParameters: {'type': queued.name}));
-    }
   }
 
   Future<void> unlockPin() async {
@@ -360,7 +319,6 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
     refresh?.cancel();
     cloudPoll?.cancel();
     unawaited(databaseSubscription?.cancel());
-    unawaited(launcherSubscription?.cancel());
     controller.dispose();
     super.dispose();
   }
@@ -484,41 +442,13 @@ Future<bool> requestNotificationPermission() async {
 }
 
 Future<void> updateDeviceSurfaces(MoneyStore store) async {
-  final rules = await store.items('recurring');
   final accounts = {
     for (final account in await store.accounts()) rowId(account): account,
   };
   final allDetails = await store.items('account_details');
-  final details = outstandingDueDetails(accounts.values.toList(), allDetails);
-  if (defaultTargetPlatform == TargetPlatform.android) {
-    final hide = await store.setting('widget_show') != 'yes';
-    final summary = hide ? null : FinancialSummary(await store.totals());
-    final now = today.substring(0, 7);
-    final period = hide
-        ? null
-        : FinancialSummary(
-            await store.totals(from: monthStart(now), until: nextMonth(now)),
-          );
-    final due =
-        details
-            .where((row) => (row['due'] as String? ?? '').compareTo(today) >= 0)
-            .map((row) => row['due'] as String)
-            .toList()
-          ..sort();
-    final values = {
-      'balance': hide ? null : money(summary!.money),
-      'flow': hide
-          ? null
-          : 'Thu ${money(period!.income)} · Chi ${money(period.expense)}',
-      'due': hide || due.isEmpty ? null : 'Đến hạn ${due.first}',
-    };
-    for (final entry in values.entries) {
-      await HomeWidget.saveWidgetData<String>(entry.key, entry.value);
-    }
-    await HomeWidget.updateWidget(androidName: 'MoneyFlowWidget');
-  }
   if (await store.setting('notifications') != 'yes') {
-    if (_initialized) await _notifications.cancelAllPendingNotifications();
+    await _initializeNotifications();
+    await _notifications.cancelAllPendingNotifications();
     return;
   }
   await _initializeNotifications();
@@ -530,21 +460,7 @@ Future<void> updateDeviceSurfaces(MoneyStore store) async {
   final records =
       <
         ({DataRowMap row, String due, String target, bool overdue, bool isDebt})
-      >[
-        for (final rule in rules.where((r) => r['enabled'] != false))
-          for (final date in occurrenceDates(
-            rule,
-            today,
-            shiftDate(today, 60),
-          ).take(12))
-            (
-              row: rule,
-              due: date,
-              target: shiftDate(date, -(rule['notice_days'] as int? ?? 1)),
-              overdue: false,
-              isDebt: false,
-            ),
-      ];
+      >[];
   for (final detail in allDetails) {
     final account = accounts[rowId(detail)];
     if (account == null || !kind(account).isDebt || account['archived'] == 1) {
@@ -653,15 +569,6 @@ class SettingsPage extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
         children: [
-          const SectionLabel('Sổ tài chính'),
-          Panel(
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.add),
-              title: const Text('Tạo sổ'),
-              onTap: () => createBook(context, ref),
-            ),
-          ),
           const SectionLabel('Giao diện'),
           SelectField<ThemeMode>(
             label: 'Chế độ hiển thị',
@@ -726,7 +633,7 @@ class SettingsPage extends ConsumerWidget {
               ],
             ),
           ),
-          const SectionLabel('Thông báo và widget'),
+          const SectionLabel('Nhắc hạn công nợ'),
           Panel(
             child: Column(
               children: [
@@ -752,11 +659,6 @@ class SettingsPage extends ConsumerWidget {
                   store: store,
                   label: 'Hiện chi tiết trong thông báo',
                   keyName: 'notify_show',
-                ),
-                _ToggleSetting(
-                  store: store,
-                  label: 'Hiện số tiền trên widget Android',
-                  keyName: 'widget_show',
                 ),
               ],
             ),

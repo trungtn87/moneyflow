@@ -1255,7 +1255,7 @@ class _DebtFormState extends ConsumerState<DebtForm> {
       error: error,
       children: [
         if (widget.account == null) ...[
-          SelectField(
+          if (widget.books.length > 1) SelectField(
             label: 'Sổ tài chính',
             value: book,
             options: [
@@ -1272,7 +1272,6 @@ class _DebtFormState extends ConsumerState<DebtForm> {
               for (final type in [
                 AccountKind.payable,
                 AccountKind.receivable,
-                AccountKind.card,
               ])
                 (type, type.label),
             ],

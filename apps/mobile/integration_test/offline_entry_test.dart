@@ -19,9 +19,6 @@ void main() {
     await waitFor(tester, create);
     await tester.tap(create);
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, 'Sổ kiểm thử');
-    await tester.tap(find.text('Lưu').last);
-    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Nguồn tiền').last);
     await tester.pumpAndSettle();
