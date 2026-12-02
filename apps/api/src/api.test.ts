@@ -14,7 +14,9 @@ const env = { DATABASE_URL:'unused' };
 
 test('health probes and protected routes return explicit status', async () => {
   assert.deepEqual(await (await app.request('/health',{},env)).json(),{status:'ok'});
-  assert.equal((await app.request('/ready',{},env)).status,200);
+  const ready = await app.request('/ready',{},env);
+  assert.equal(ready.status,200);
+  assert.deepEqual(await ready.json(),{status:'ready',syncProtocol:2});
   assert.equal((await app.request('/v1/sync/pull',{},env)).status,401);
 });
 

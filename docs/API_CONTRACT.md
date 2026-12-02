@@ -5,7 +5,7 @@
 | Tuyến | Chức năng |
 | --- | --- |
 | `GET /health` | Kiểm tra Worker |
-| `GET /ready` | Kiểm tra đường tới PostgreSQL |
+| `GET /ready` | Kiểm tra PostgreSQL và trả `syncProtocol: 2` khi migration 005 sẵn sàng |
 | `POST /v1/auth/code` | Yêu cầu mã đăng nhập email từ Neon Auth |
 | `POST /v1/auth/session` | Xác minh OTP và cấp phiên thiết bị |
 | `GET /v1/devices` | Liệt kê thiết bị của người dùng |

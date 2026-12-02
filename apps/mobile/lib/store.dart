@@ -22,10 +22,15 @@ class MoneyStore extends GeneratedDatabase {
 
   factory MoneyStore.memory() => MoneyStore(NativeDatabase.memory());
 
-  static MoneyStore onDevice() => MoneyStore(
+  static MoneyStore onDevice({String? databasePath}) => MoneyStore(
     LazyDatabase(() async {
-      final directory = await getApplicationSupportDirectory();
-      final database = File(p.join(directory.path, 'moneyflow.db'));
+      final database = File(
+        databasePath ??
+            p.join(
+              (await getApplicationSupportDirectory()).path,
+              'moneyflow.db',
+            ),
+      );
       var key = await secureStorage.read(key: 'database_key');
       if (key == null) {
         if (await database.exists()) {
@@ -51,6 +56,34 @@ class MoneyStore extends GeneratedDatabase {
           }
           db.execute('PRAGMA key = "x\'$encryptionKey\'"');
           db.select('SELECT count(*) FROM sqlite_master');
+          final version =
+              db.select('PRAGMA user_version').single['user_version'] as int;
+          if (version > 0 && version < _schemaVersion) {
+            final backup = File('${database.path}.pre-v$_schemaVersion');
+            final staging = File('${backup.path}.tmp');
+            if (staging.existsSync()) staging.deleteSync();
+            db.execute(
+              "ATTACH DATABASE ? AS upgrade_backup KEY \"x'$encryptionKey'\"",
+              [staging.path],
+            );
+            try {
+              db.select("SELECT sqlcipher_export('upgrade_backup')");
+              db.execute('PRAGMA upgrade_backup.user_version = $version');
+              if (db
+                      .select('PRAGMA upgrade_backup.quick_check')
+                      .single
+                      .values
+                      .single !=
+                  'ok') {
+                throw StateError(
+                  'Không thể kiểm tra bản sao lưu trước nâng cấp.',
+                );
+              }
+            } finally {
+              db.execute('DETACH DATABASE upgrade_backup');
+            }
+            staging.renameSync(backup.path);
+          }
         },
       );
     }),
@@ -59,7 +92,7 @@ class MoneyStore extends GeneratedDatabase {
   final changes = StreamController<void>.broadcast();
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => _schemaVersion;
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
 
@@ -1387,12 +1420,33 @@ class MoneyStore extends GeneratedDatabase {
     return matches.firstOrNull?['value'] as String?;
   }
 
-  Future<void> setSetting(String key, String value) => change(
-    () => write(
-      'INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
-      [key, value],
-    ),
+  Future<void> setSetting(String key, String value) =>
+      change(() => writeSetting(key, value));
+
+  Future<void> bindCloud(String user, String origin) => change(() async {
+    final boundUser = await setting('cloud_user');
+    final boundOrigin = await setting('cloud_origin');
+    if ((boundUser != null && boundUser != user) ||
+        (boundOrigin != null && boundOrigin != origin)) {
+      throw StateError(
+        'Dữ liệu trên thiết bị đang liên kết với tài khoản khác.',
+      );
+    }
+    await writeSetting('cloud_user', user);
+    await writeSetting('cloud_origin', origin);
+  });
+
+  Future<void> writeSetting(String key, String value) => write(
+    'INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+    [key, value],
   );
+
+  Future<int> pendingCount() async =>
+      (await rows('''SELECT count(*) AS total FROM (
+      SELECT mutation_id FROM outbox
+      UNION SELECT mutation_id FROM conflicts WHERE resolution IS NULL
+    )''')).single['total']
+          as int;
 
   DataRowMap envelope(DataRowMap queued) => {
     'id': queued['mutation_id'],
@@ -1443,45 +1497,49 @@ class MoneyStore extends GeneratedDatabase {
     List<DataRowMap> events,
     String cursor, {
     required bool finalPage,
-  }) => change(() async {
-    for (final event in events) {
-      final mutation = event['mutation'] as DataRowMap;
+  }) async {
+    final rebuilt = await transaction(() async {
+      for (final event in events) {
+        final mutation = event['mutation'] as DataRowMap;
+        await write(
+          'INSERT INTO remote_events VALUES (?,?,?) ON CONFLICT(cursor) DO NOTHING',
+          [event['cursor'], mutation['id'], jsonEncode(mutation)],
+        );
+      }
       await write(
-        'INSERT INTO remote_events VALUES (?,?,?) ON CONFLICT(cursor) DO NOTHING',
-        [event['cursor'], mutation['id'], jsonEncode(mutation)],
+        'INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+        ['sync_cursor', cursor],
       );
-    }
-    await write(
-      'INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
-      ['sync_cursor', cursor],
-    );
-    if (!finalPage) return;
-    if ((await rows(
-      'SELECT mutation_id FROM conflicts WHERE resolution IS NULL LIMIT 1',
-    )).isNotEmpty) {
-      return;
-    }
-    final eligible = await rows(
-      '''SELECT mutation_id FROM outbox
+      if (!finalPage) return false;
+      if ((await rows(
+        'SELECT mutation_id FROM conflicts WHERE resolution IS NULL LIMIT 1',
+      )).isNotEmpty) {
+        return false;
+      }
+      final eligible = await rows(
+        '''SELECT mutation_id FROM outbox
       WHERE accepted_cursor IS NOT NULL AND CAST(accepted_cursor AS INTEGER)<=CAST(? AS INTEGER)''',
-      [cursor],
-    );
-    if (eligible.isEmpty &&
-        events.isEmpty &&
-        (await setting('materialized_cursor') ?? '0') == cursor) {
-      return;
-    }
-    await write(
-      '''DELETE FROM outbox
+        [cursor],
+      );
+      if (eligible.isEmpty &&
+          events.isEmpty &&
+          (await setting('materialized_cursor') ?? '0') == cursor) {
+        return false;
+      }
+      await write(
+        '''DELETE FROM outbox
       WHERE accepted_cursor IS NOT NULL AND CAST(accepted_cursor AS INTEGER)<=CAST(? AS INTEGER)''',
-      [cursor],
-    );
-    await _rebuild();
-    await write(
-      'INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
-      ['materialized_cursor', cursor],
-    );
-  });
+        [cursor],
+      );
+      await _rebuild();
+      await write(
+        'INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+        ['materialized_cursor', cursor],
+      );
+      return true;
+    });
+    if (rebuilt) changes.add(null);
+  }
 
   Future<void> resolveRemote(String mutationId) =>
       change(() => _resolveRemote(mutationId));
@@ -1959,6 +2017,8 @@ const _txFields = [
   'occurrence',
   'input',
 ];
+
+const _schemaVersion = 3;
 
 const _debtIndexes = [
   'CREATE INDEX transactions_counterpart ON transactions(counterpart_id)',
