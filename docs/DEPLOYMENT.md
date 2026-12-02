@@ -68,3 +68,9 @@ Dùng phiên bản Worker trước từ Cloudflare Deployments nếu API phát s
 ## Build nghiệm thu công nợ có đồng bộ
 
 Để thử cloud trên một Worker QA đã chạy migration 005, build APK với `--dart-define=MONEYFLOW_API_URL=https://<worker-qa>` và liên kết một tài khoản QA trong Cài đặt. Build mặc định để trống endpoint và tiếp tục hoạt động offline. Chỉ dùng dữ liệu tổng hợp và một database QA riêng để thử migration, gửi lại mutation, pull và khôi phục. Không áp dụng migration production trong lượt nghiệm thu.
+
+## MoneyFlow cá nhân 1.0.5 (8) — PR #12
+
+Từ bản này bỏ lối vào sao lưu, khôi phục, nhập và xuất file trong Cài đặt; đồng bộ qua email/Neon là luồng chuyển thiết bị. Hướng dẫn sao lưu file ở các phần trên chỉ còn áp dụng cho bản cũ có tính năng đó. Kiểm tra toàn bộ dữ liệu đã đồng bộ trước khi đổi thiết bị; không xóa dữ liệu ứng dụng khi còn sự kiện chờ hoặc xung đột. Đồng bộ không thay thế bản sao lưu vận hành PostgreSQL.
+
+Trước khi phân phối APK mới: kiểm thử migration `006_account_tombstones.sql` trên PostgreSQL cô lập; tạo nhánh dự phòng Neon QA, chạy migration qua `scripts/migrate.mjs` theo đúng thứ tự, kiểm tra push/pull giữa hai thiết bị và đối soát số dư. Không áp dụng migration production trước nghiệm thu. Xác minh signer hiện có, applicationId `vn.tnt.moneyflow`, versionCode 8 và cài đè không mất dữ liệu. Giữ APK cũ và dữ liệu server cho tới khi hoàn tất.

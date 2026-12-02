@@ -84,3 +84,11 @@ Công nợ có màn hình danh sách, chi tiết, soạn điều khoản và ghi
 ## Issue #8 · Thu gọn app cá nhân
 
 PR #9 đang ở nhánh nghiệm thu: bỏ lối vào ngân sách, tiết kiệm, định kỳ và dự báo, bỏ đăng ký widget, giữ nhắc hạn công nợ, một sổ mặc định cho dữ liệu mới, giữ dữ liệu nhiều sổ/thẻ cũ để đối soát và thanh toán. Không thay đổi schema, ID hay khóa ký. Kiểm thử CI và nâng cấp Android thực tế chưa được xác nhận; không thay đổi Gate.
+
+## Issues #8, #10, #11 · MoneyFlow cá nhân 1.0.5 (8)
+
+PR #12: thu gọn Tổng quan và Cài đặt, bỏ giao diện nhập/xuất file, ghi chép ba loại chính, quản lý danh mục thu/chi, ẩn/hiện và xóa nguồn tiền/tài sản chưa phát sinh giao dịch. Giữ dữ liệu và khả năng replay cũ; không xóa sổ cái. Với số dư đầu kỳ nhập nhầm, xác nhận điều chỉnh về 0 và ẩn, giữ nguyên lịch sử. Danh mục đã phát sinh chỉ đổi biểu tượng hoặc ẩn/hiện, không đổi tên để tránh đổi ý nghĩa lịch sử.
+
+- Migration PostgreSQL 006 dùng tombstone qua envelope account hiện có, ngăn khôi phục trái phép và ghi giao dịch vào tài khoản đã xóa. Chưa áp dụng trên Neon QA/production.
+- API PostgreSQL và security PASS tại commit b8dd583 (run 46812314377). Dart formatter đã sửa theo output CI; cần xác nhận toàn bộ CI ở HEAD mới, Android thật, OTP/khôi phục dữ liệu trên QA và ký APK trước phát hành.
+- Trạng thái nghiệm thu và phát hành: BLOCKED; không đóng issue khi chưa đạt kiểm thử.

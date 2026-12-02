@@ -11,8 +11,8 @@ import 'package:local_auth/local_auth.dart';
 import 'package:timezone/data/latest.dart' as zones;
 import 'package:timezone/timezone.dart' as tz;
 
-import 'backup.dart';
 import 'cloud.dart';
+import 'categories.dart';
 import 'dashboard_layout.dart';
 import 'debt.dart';
 import 'finance.dart';
@@ -569,32 +569,61 @@ class SettingsPage extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
         children: [
-          const SectionLabel('Giao diện'),
-          SelectField<ThemeMode>(
-            label: 'Chế độ hiển thị',
-            value: ref.watch(themeProvider),
-            options: const [
-              (ThemeMode.system, 'Theo hệ thống'),
-              (ThemeMode.light, 'Sáng'),
-              (ThemeMode.dark, 'Tối'),
-            ],
-            onChanged: (mode) {
-              if (mode == null) return;
-              ref.read(themeProvider.notifier).select(mode);
-              unawaited(store.setSetting('theme', mode.name));
-            },
-          ),
+          if (cloudConfigured) ...[
+            const SectionLabel('Đồng bộ dữ liệu'),
+            const CloudPanel(),
+            const SizedBox(height: 10),
+          ],
           Panel(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             child: ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.space_dashboard_outlined),
-              title: const Text('Tùy chỉnh tổng quan'),
-              onTap: () => configureDashboard(context, ref),
+              leading: const Icon(Icons.category_outlined),
+              title: const Text('Quản lý danh mục'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const CategoriesPage()),
+              ),
             ),
           ),
-          const SectionLabel('Bảo mật thiết bị'),
+          const SizedBox(height: 8),
           Panel(
-            child: Column(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              leading: const Icon(Icons.palette_outlined),
+              title: const Text('Giao diện'),
+              children: [
+                SelectField<ThemeMode>(
+                  label: 'Chế độ hiển thị',
+                  value: ref.watch(themeProvider),
+                  options: const [
+                    (ThemeMode.system, 'Theo hệ thống'),
+                    (ThemeMode.light, 'Sáng'),
+                    (ThemeMode.dark, 'Tối'),
+                  ],
+                  onChanged: (mode) {
+                    if (mode == null) return;
+                    ref.read(themeProvider.notifier).select(mode);
+                    unawaited(store.setSetting('theme', mode.name));
+                  },
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.space_dashboard_outlined),
+                  title: const Text('Tùy chỉnh tổng quan'),
+                  onTap: () => configureDashboard(context, ref),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Panel(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              leading: const Icon(Icons.shield_outlined),
+              title: const Text('Bảo mật thiết bị'),
               children: [
                 ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -633,9 +662,13 @@ class SettingsPage extends ConsumerWidget {
               ],
             ),
           ),
-          const SectionLabel('Nhắc hạn công nợ'),
+          const SizedBox(height: 8),
           Panel(
-            child: Column(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              leading: const Icon(Icons.notifications_outlined),
+              title: const Text('Nhắc hạn công nợ'),
               children: [
                 _ToggleSetting(
                   store: store,
@@ -663,12 +696,6 @@ class SettingsPage extends ConsumerWidget {
               ],
             ),
           ),
-          if (cloudConfigured) ...[
-            const SectionLabel('Đồng bộ dữ liệu'),
-            const CloudPanel(),
-          ],
-          const SectionLabel('Sao lưu và nhập xuất'),
-          const BackupPanel(),
         ],
       ),
     );

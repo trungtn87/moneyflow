@@ -140,7 +140,7 @@ void main() {
     await capture('03-ghi-chep');
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Báo cáo').last);
+    await tester.tap(find.byTooltip('Báo cáo').last);
     await capture('04-bao-cao');
     await tester.tap(find.text('Công nợ').last);
     await capture('05-cong-no');

@@ -9,7 +9,9 @@ import 'package:moneyflow/planning.dart';
 import 'package:moneyflow/store.dart';
 
 void main() {
-  testWidgets('settings offers local backup and restore', (tester) async {
+  testWidgets('settings keeps sync and removes manual import and export', (
+    tester,
+  ) async {
     final store = MoneyStore.memory();
     addTearDown(store.close);
     await tester.pumpWidget(
@@ -18,27 +20,22 @@ void main() {
         child: const MaterialApp(home: SettingsPage()),
       ),
     );
-    final scrollable = find.byType(Scrollable).first;
     if (cloudConfigured) {
-      await tester.scrollUntilVisible(
-        find.text('Đồng bộ dữ liệu'),
-        250,
-        scrollable: scrollable,
-      );
       expect(find.text('Đồng bộ dữ liệu'), findsOneWidget);
     }
+    final scrollable = find.byType(Scrollable).first;
     await tester.scrollUntilVisible(
-      find.text('Khôi phục từ file'),
+      find.text('Nhắc hạn công nợ'),
       250,
       scrollable: scrollable,
     );
-    expect(find.text('Sao lưu mã hóa'), findsOneWidget);
-    final restore = tester.widget<TextButton>(
-      find.widgetWithText(TextButton, 'Khôi phục từ file'),
-    );
-    expect(restore.onPressed, isNotNull);
-    if (!cloudConfigured) {
-      expect(find.text('Đồng bộ dữ liệu'), findsNothing);
+    for (final label in [
+      'Sao lưu và nhập xuất',
+      'Sao lưu mã hóa',
+      'Khôi phục từ file',
+      'Nhập CSV',
+    ]) {
+      expect(find.text(label), findsNothing);
     }
   });
 
