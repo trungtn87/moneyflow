@@ -310,6 +310,9 @@ class SyncService {
   }
 
   Future<void> signOut() async {
+    if (await store.pendingCount() > 0) {
+      throw StateError('Còn dữ liệu chưa đồng bộ. Hãy đồng bộ trước khi đăng xuất.');
+    }
     signingOut = true;
     _sessionGeneration++;
     retry?.cancel();
@@ -406,7 +409,7 @@ class _CloudPanelState extends ConsumerState<CloudPanel> {
               ),
             FutureBuilder(
               future: service.store.pendingCount(),
-              builder: (context, snap) => snap.hasData
+              builder: (context, snap) => snap.hasData && (snap.data ?? 0) > 0
                   ? Text('Thay đổi đang chờ: ${snap.data}')
                   : const SizedBox.shrink(),
             ),
