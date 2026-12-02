@@ -11,7 +11,6 @@ import 'package:local_auth/local_auth.dart';
 import 'package:timezone/data/latest.dart' as zones;
 import 'package:timezone/timezone.dart' as tz;
 
-import 'backup.dart';
 import 'cloud.dart';
 import 'dashboard_layout.dart';
 import 'debt.dart';
@@ -569,6 +568,10 @@ class SettingsPage extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
         children: [
+          if (cloudConfigured) ...[
+            const SectionLabel('Đồng bộ dữ liệu'),
+            const CloudPanel(),
+          ],
           const SectionLabel('Giao diện'),
           SelectField<ThemeMode>(
             label: 'Chế độ hiển thị',
@@ -663,12 +666,6 @@ class SettingsPage extends ConsumerWidget {
               ],
             ),
           ),
-          if (cloudConfigured) ...[
-            const SectionLabel('Đồng bộ dữ liệu'),
-            const CloudPanel(),
-          ],
-          const SectionLabel('Sao lưu và nhập xuất'),
-          const BackupPanel(),
         ],
       ),
     );
