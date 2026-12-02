@@ -70,6 +70,39 @@ void main() {
     expect(periods.fold<int>(0, (total, p) => total + p.total), 521000000);
   });
 
+  test('quarterly interest and dates remain aligned to the first payment', () {
+    List<LoanPeriod> schedule(int anchor) => loanSchedule(
+      LoanTerms(
+        mode: LoanMode.interestOnly,
+        start: '2026-09-15',
+        firstDue: '2026-12-15',
+        maturity: '2027-06-15',
+        months: 3,
+        anchor: anchor,
+        basis: LoanBasis.periodic,
+        flat: false,
+        bp: 950,
+      ),
+      original: 180000000,
+      movements: [(date: '2026-09-15', principal: 180000000)],
+      today: '2026-12-02',
+    );
+    final periods = schedule(15);
+    expect(periods.map((p) => p.due), [
+      '2026-12-15',
+      '2027-03-15',
+      '2027-06-15',
+    ]);
+    expect(periods.map((p) => p.total), [
+      4275000,
+      4275000,
+      184275000,
+    ]);
+    // Legacy contracts can have a different stored anchor. Their first
+    // full quarter must not be divided by an artificially long period.
+    expect(schedule(1).first.interest, 4275000);
+  });
+
   test('inverse annual rates use the actual contract basis', () {
     int infer(
       LoanBasis basis, {

@@ -938,7 +938,6 @@ class _DebtFormState extends ConsumerState<DebtForm> {
   late bool infer = !widget.extend && prior?.periodInterest != null;
   late bool archived = widget.account?['archived'] == 1;
   late int months = prior?.months ?? 1;
-  late int? anchor = widget.extend ? null : prior?.anchor;
   late int statementDay = widget.details['statement_day'] as int? ?? 1;
   late String start = widget.extend ? prior!.maturity : prior?.start ?? today;
   late String firstDue = widget.extend ? '' : prior?.firstDue ?? '';
@@ -1021,7 +1020,7 @@ class _DebtFormState extends ConsumerState<DebtForm> {
     firstDue: firstDue,
     maturity: due,
     months: months,
-    anchor: anchor ?? (validBusinessDate(firstDue) ? loanDay(firstDue).day : 1),
+    anchor: validBusinessDate(firstDue) ? loanDay(firstDue).day : 1,
     basis: basis,
     flat: flat,
     bp:
@@ -1315,14 +1314,7 @@ class _DebtFormState extends ConsumerState<DebtForm> {
           _DateField(
             'Ngày thanh toán đầu tiên',
             firstDue,
-            (value) => setState(() {
-              if (anchor == null ||
-                  (validBusinessDate(firstDue) &&
-                      anchor == loanDay(firstDue).day)) {
-                anchor = null;
-              }
-              firstDue = value;
-            }),
+            (value) => setState(() => firstDue = value),
           ),
           SelectField(
             label: 'Chu kỳ thanh toán',
@@ -1403,19 +1395,6 @@ class _DebtFormState extends ConsumerState<DebtForm> {
           title: const Text('Thiết lập nâng cao'),
           children: [
             if (scheduled) ...[
-              SelectField<int>(
-                label: 'Ngày trả định kỳ',
-                value: anchor ?? 0,
-                options: [
-                  (0, 'Theo ngày thanh toán đầu tiên'),
-                  for (var day = 1; day <= 31; day++) (day, 'Ngày $day'),
-                ],
-                onChanged: (value) {
-                  if (value != null) {
-                    setState(() => anchor = value == 0 ? null : value);
-                  }
-                },
-              ),
               SelectField(
                 label: 'Dư gốc dùng để tính lãi',
                 value: flat,

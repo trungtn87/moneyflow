@@ -248,8 +248,13 @@ List<LoanPeriod> loanSchedule(
       segment = segmentEnd;
       balance = balanceThrough(end);
     }
-    final nominalStart = anchoredLoanDay(until, -terms.months, terms.anchor);
-    final nominalDays = until.difference(nominalStart).inDays;
+    final alignedStart = anchoredLoanDay(from, 0, terms.anchor) == from;
+    final nominalEnd = anchoredLoanDay(
+      from,
+      terms.months,
+      alignedStart ? terms.anchor : from.day,
+    );
+    final nominalDays = nominalEnd.difference(from).inDays;
     final denominator = switch (terms.basis) {
       LoanBasis.periodic => nominalDays * 12,
       LoanBasis.act365 => 365,
