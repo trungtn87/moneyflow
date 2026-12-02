@@ -1,0 +1,4 @@
+<resources>
+    <color name="moneyflow_launcher_background">#075A50</color>
+    <item name="moneyflow_launcher" type="mipmap">@mipmap/ic_launcher</item>
+</resources>

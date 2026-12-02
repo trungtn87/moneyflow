@@ -106,8 +106,10 @@ void main() {
   );
 
   test('encrypted backup has checksum, rejects wrong password and restores transactionally', () async {
-    final store = MoneyStore.memory();
-    final target = MoneyStore.memory();
+    final folder = Directory.systemTemp.createTempSync('moneyflow-transfer-');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final store = _encryptedStore(folder, 'legacy', '01');
+    final target = _encryptedStore(folder, 'current', '02');
     addTearDown(store.close);
     addTearDown(target.close);
     await store.addBook('Kiểm thử');
@@ -120,6 +122,25 @@ void main() {
     );
     final tx = await store.record(Operation.expense, 20, source);
     await store.revise(tx, amount: 23);
+    final debt = await store.addAccount(
+      book,
+      'Khoản vay',
+      AccountKind.payable,
+      initial: 80,
+      details: {'name': 'Khoản vay', 'due': '2027-01-31'},
+    );
+    await store.record(Operation.repay, 20, source, counterpart: debt);
+    await store.saveItem('budget', book, {'name': 'Chi tiêu', 'amount': 50});
+    await store.saveItem('recurring', book, {
+      'name': 'Hóa đơn',
+      'start': '2027-01-31',
+      'frequency': 'month',
+      'amount': 10,
+      'operation': 'expense',
+      'source': source,
+    });
+    await store.setSetting('notifications', 'yes');
+    await store.setSetting('biometric', 'yes');
     const codec = BackupCodec();
     final events = await store.backupEvents();
     final plain = await codec.encode(events);
@@ -129,10 +150,11 @@ void main() {
       codec.decode(utf8.encode(jsonEncode(json))),
       throwsFormatException,
     );
-    final encrypted = await codec.encode(
-      events,
-      passphrase: 'synthetic passphrase',
+    final backup = File('${folder.path}/transfer.mfbackup');
+    await backup.writeAsBytes(
+      await codec.encode(events, passphrase: 'synthetic passphrase'),
     );
+    final encrypted = await backup.readAsBytes();
     await expectLater(
       codec.decode(encrypted, passphrase: 'invalid password'),
       throwsA(anything),
@@ -148,9 +170,25 @@ void main() {
     await expectLater(target.restoreEvents(broken), throwsFormatException);
     expect(await target.books(), isEmpty);
     await target.restoreEvents(restored);
-    expect(FinancialSummary(await target.totals()).money, 100);
+    final summary = FinancialSummary(await target.totals());
+    expect(summary.money, 80);
+    expect(summary.payable, 60);
+    expect(summary.expense, 23);
+    expect(await target.backupEvents(), events);
+    expect(await target.items('budget'), await store.items('budget'));
+    expect(await target.items('recurring'), await store.items('recurring'));
+    expect(
+      outstandingDueDetails(
+        await target.accounts(),
+        await target.items('account_details'),
+      ).single['due'],
+      '2027-01-31',
+    );
+    expect(await target.setting('notifications'), isNull);
+    expect(await target.setting('biometric'), isNull);
+    expect(await store.setting('notifications'), 'yes');
     expect(await target.restoreEvents(restored), 0);
-    expect(FinancialSummary(await target.totals()).money, 100);
+    expect(FinancialSummary(await target.totals()).money, 80);
   });
 
   test('restore merges books, skips existing events and rolls back conflicting history', () async {
@@ -276,4 +314,17 @@ void main() {
     await store.record(Operation.repay, 150, bank, counterpart: debt);
     expect(outstandingDueDetails(await store.accounts(), details), isEmpty);
   });
+}
+
+MoneyStore _encryptedStore(Directory folder, String name, String keyByte) {
+  final key = List.filled(32, keyByte).join();
+  return MoneyStore(
+    NativeDatabase(
+      File('${folder.path}/$name.sqlite'),
+      setup: (db) {
+        expect(db.select('PRAGMA cipher_version'), isNotEmpty);
+        db.execute('PRAGMA key = "x\'$key\'"');
+      },
+    ),
+  );
 }

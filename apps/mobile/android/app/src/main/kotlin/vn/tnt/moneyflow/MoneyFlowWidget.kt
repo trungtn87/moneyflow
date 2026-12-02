@@ -1,4 +1,4 @@
-package vn.moneyflow.moneyflow
+package vn.tnt.moneyflow
 
 import android.appwidget.AppWidgetManager
 import android.content.Context

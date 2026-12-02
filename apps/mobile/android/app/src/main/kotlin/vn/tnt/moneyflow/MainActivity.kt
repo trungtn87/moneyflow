@@ -1,4 +1,4 @@
-package vn.moneyflow.moneyflow
+package vn.tnt.moneyflow
 
 import android.os.Build
 import android.os.Bundle
