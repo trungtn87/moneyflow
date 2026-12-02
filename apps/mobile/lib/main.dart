@@ -89,8 +89,8 @@ class Workspace {
       details;
 }
 
-const green = Color(0xff16805d);
-const red = Color(0xffdc2626);
+const green = Color(0xff087c69);
+const red = Color(0xffc83c47);
 final _currency = NumberFormat.decimalPattern('vi_VN');
 String money(int value) => '${_currency.format(value)} ₫';
 AccountKind kind(DataRowMap row) =>
@@ -166,33 +166,140 @@ class _MoneyFlowState extends ConsumerState<MoneyFlow> {
   Widget build(BuildContext context) {
     ThemeData theme(Brightness brightness) {
       final dark = brightness == Brightness.dark;
+      final family = widget.fontFamily ?? 'NotoSans';
+      final primary = dark ? const Color(0xff64d8bf) : const Color(0xff087c69);
+      final background = dark
+          ? const Color(0xff101820)
+          : const Color(0xfff4f6f8);
+      final surface = dark ? const Color(0xff19252f) : Colors.white;
+      final outline = dark
+          ? const Color(0xff34444f)
+          : const Color(0xffe0e5e9);
       final scheme = ColorScheme.fromSeed(
-        seedColor: green,
+        seedColor: primary,
         brightness: brightness,
+      ).copyWith(
+        primary: primary,
+        onPrimary: dark ? const Color(0xff07382f) : Colors.white,
+        surface: surface,
+        onSurface: dark
+            ? const Color(0xffedf3f7)
+            : const Color(0xff182b37),
+        onSurfaceVariant: dark
+            ? const Color(0xffb1c0cb)
+            : const Color(0xff526573),
+        outline: outline,
+        outlineVariant: outline,
       );
-      return ThemeData(
-        fontFamily: widget.fontFamily ?? 'NotoSans',
-        colorScheme: dark ? scheme : scheme.copyWith(primary: green),
-        scaffoldBackgroundColor: dark
-            ? const Color(0xff101c18)
-            : const Color(0xfff5f7f3),
-        appBarTheme: AppBarTheme(
-          backgroundColor: dark
-              ? const Color(0xff101c18)
-              : const Color(0xfff5f7f3),
-          centerTitle: false,
-          scrolledUnderElevation: 0,
-          titleTextStyle: TextStyle(
-            fontFamily: widget.fontFamily ?? 'NotoSans',
-            color: scheme.onSurface,
-            fontSize: 21,
-            fontWeight: FontWeight.w800,
+      final base = ThemeData(
+        useMaterial3: true,
+        fontFamily: family,
+        colorScheme: scheme,
+      );
+      final text = base.textTheme.apply(
+        bodyColor: scheme.onSurface,
+        displayColor: scheme.onSurface,
+      );
+      final buttonShape = RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+      );
+      final fieldBorder = OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: outline),
+      );
+      return base.copyWith(
+        scaffoldBackgroundColor: background,
+        textTheme: text.copyWith(
+          headlineSmall: text.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
+          ),
+          titleLarge: text.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+          titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+          bodyMedium: text.bodyMedium?.copyWith(height: 1.4, letterSpacing: 0),
+          bodySmall: text.bodySmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+            height: 1.4,
+            letterSpacing: 0,
+          ),
+          labelLarge: text.labelLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0,
           ),
         ),
+        appBarTheme: AppBarTheme(
+          backgroundColor: background,
+          foregroundColor: scheme.onSurface,
+          centerTitle: false,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          titleTextStyle: TextStyle(
+            fontFamily: family,
+            color: scheme.onSurface,
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.4,
+          ),
+        ),
+        navigationBarTheme: NavigationBarThemeData(
+          backgroundColor: surface,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          indicatorColor: primary.withValues(alpha: 0.13),
+          labelTextStyle: WidgetStateProperty.resolveWith(
+            (states) => TextStyle(
+              fontFamily: family,
+              fontSize: 10,
+              letterSpacing: 0,
+              fontWeight: states.contains(WidgetState.selected)
+                  ? FontWeight.w700
+                  : FontWeight.w500,
+              color: states.contains(WidgetState.selected)
+                  ? primary
+                  : scheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 46),
+            shape: buttonShape,
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 46),
+            shape: buttonShape,
+            side: BorderSide(color: outline),
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(shape: buttonShape),
+        ),
+        listTileTheme: ListTileThemeData(
+          titleTextStyle: text.bodyLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0,
+          ),
+          subtitleTextStyle: text.bodySmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+            letterSpacing: 0,
+          ),
+          iconColor: scheme.onSurfaceVariant,
+        ),
+        dividerTheme: DividerThemeData(color: outline, thickness: 1),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
-          fillColor: scheme.surface,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+          fillColor: surface,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 14,
+          ),
+          border: fieldBorder,
+          enabledBorder: fieldBorder,
+          focusedBorder: fieldBorder.copyWith(
+            borderSide: BorderSide(color: primary, width: 1.5),
+          ),
         ),
       );
     }
@@ -273,9 +380,8 @@ class AppShell extends ConsumerWidget {
       ),
       body: child,
       bottomNavigationBar: NavigationBar(
-        height: 73,
+        height: 68,
         selectedIndex: selection < 0 ? 0 : selection,
-        indicatorColor: scheme.primary.withValues(alpha: 0.13),
         onDestinationSelected: (index) {
           if (index == 2) {
             context.push(routes[index]);
@@ -286,10 +392,12 @@ class AppShell extends ConsumerWidget {
         destinations: [
           const NavigationDestination(
             icon: Icon(Icons.space_dashboard_outlined),
+            selectedIcon: Icon(Icons.space_dashboard_rounded),
             label: 'Tổng quan',
           ),
           const NavigationDestination(
             icon: Icon(Icons.account_balance_wallet_outlined),
+            selectedIcon: Icon(Icons.account_balance_wallet_rounded),
             label: 'Nguồn tiền',
           ),
           NavigationDestination(
@@ -306,6 +414,7 @@ class AppShell extends ConsumerWidget {
           ),
           const NavigationDestination(
             icon: Icon(Icons.handshake_outlined),
+            selectedIcon: Icon(Icons.handshake_rounded),
             label: 'Công nợ',
           ),
           const NavigationDestination(
@@ -353,8 +462,8 @@ class Panel extends StatelessWidget {
     return Material(
       color: colors.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(21),
-        side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.5)),
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: colors.outlineVariant),
       ),
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
@@ -371,14 +480,14 @@ class SectionLabel extends StatelessWidget {
   final Widget? action;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 22, bottom: 11),
+    padding: const EdgeInsets.only(top: 22, bottom: 10),
     child: Row(
       children: [
         Expanded(
           child: Text(
             label,
             style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w800),
+                ?.copyWith(fontWeight: FontWeight.w700, fontSize: 16),
           ),
         ),
         ?action,
@@ -624,7 +733,17 @@ class _DashboardState extends ConsumerState<Dashboard> {
                     ),
                     child: Column(
                       children: [
-                        Icon(icon, size: 23),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .primary
+                                .withValues(alpha: 0.09),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(icon, size: 22),
+                        ),
                         const SizedBox(height: 6),
                         Text(label, style: const TextStyle(fontSize: 11)),
                       ],
@@ -759,8 +878,12 @@ class _NetWorth extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.fromLTRB(22, 23, 22, 24),
     decoration: BoxDecoration(
-      color: const Color(0xff172c27),
-      borderRadius: BorderRadius.circular(24),
+      gradient: const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xff153b43), Color(0xff086b5c)],
+      ),
+      borderRadius: BorderRadius.circular(22),
     ),
     child: Row(
       children: [
@@ -777,12 +900,17 @@ class _NetWorth extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              AmountText(
-                summary.netWorth,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 34,
-                  fontWeight: FontWeight.w800,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: AmountText(
+                  summary.netWorth,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 32,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.5,
+                  ),
                 ),
               ),
             ],
@@ -790,7 +918,7 @@ class _NetWorth extends StatelessWidget {
         ),
         const DecoratedBox(
           decoration: BoxDecoration(
-            color: Color(0xff29443a),
+            color: Color(0x225cddbd),
             shape: BoxShape.circle,
           ),
           child: Padding(
@@ -864,7 +992,11 @@ class _Metric extends StatelessWidget {
         const SizedBox(height: 8),
         AmountText(
           amount,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: color,
+          ),
         ),
       ],
     ),
