@@ -12,6 +12,7 @@ import 'package:timezone/data/latest.dart' as zones;
 import 'package:timezone/timezone.dart' as tz;
 
 import 'cloud.dart';
+import 'categories.dart';
 import 'dashboard_layout.dart';
 import 'debt.dart';
 import 'finance.dart';
@@ -572,6 +573,18 @@ class SettingsPage extends ConsumerWidget {
             const SectionLabel('Đồng bộ dữ liệu'),
             const CloudPanel(),
           ],
+          Panel(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.category_outlined),
+              title: const Text('Quản lý danh mục'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => const CategoriesPage(),
+              )),
+            ),
+          ),
           const SectionLabel('Giao diện'),
           SelectField<ThemeMode>(
             label: 'Chế độ hiển thị',
