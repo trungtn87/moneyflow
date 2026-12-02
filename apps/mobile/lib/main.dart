@@ -974,11 +974,84 @@ IconData kindIcon(AccountKind type) => switch (type) {
   _ => Icons.account_balance_wallet_outlined,
 };
 
+Widget accountMenu(
+  BuildContext context,
+  WidgetRef ref,
+  Workspace workspace,
+  DataRowMap account, {
+  BuildContext? sheet,
+}) {
+  final accountKind = kind(account);
+  final store = ref.read(storeProvider);
+  return PopupMenuButton<String>(
+    tooltip: 'Quản lý',
+    onSelected: (action) async {
+      if (action == 'edit') {
+        if (sheet != null && sheet.mounted) Navigator.pop(sheet);
+        if (!context.mounted) return;
+        if (accountKind.isDebt) {
+          openDebt(context, rowId(account));
+        } else {
+          await editAccountDialog(
+            context, ref, workspace, existing: account,
+            assets: accountKind == AccountKind.asset,
+          );
+        }
+        return;
+      }
+      if (action == 'delete') {
+        final yes = await showDialog<bool>(
+          context: sheet ?? context,
+          builder: (confirmation) => AlertDialog(
+            title: const Text('Xóa mục này?'),
+            content: const Text(
+              'Chỉ xóa khi chưa có giao dịch hoặc liên kết. Nếu nhập nhầm số dư đầu kỳ, hãy điều chỉnh về số dư đúng rồi ẩn.',
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(confirmation, false), child: const Text('Hủy')),
+              FilledButton(onPressed: () => Navigator.pop(confirmation, true), child: const Text('Xóa')),
+            ],
+          ),
+        );
+        if (yes != true || !context.mounted) return;
+      }
+      try {
+        if (action == 'delete') {
+          await store.deleteAccount(rowId(account));
+        } else {
+          await store.editAccount(
+            rowId(account), rowName(account),
+            archived: account['archived'] != 1,
+            position: account['position'] as int,
+            color: account['color'] as String,
+            icon: account['icon'] as String,
+            expectedRevision: account['revision'] as int,
+          );
+        }
+        if (sheet != null && sheet.mounted) Navigator.pop(sheet);
+      } catch (e) {
+        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(e is StateError ? e.message : 'Không thể thay đổi. Thử lại.'),
+        ));
+      }
+    },
+    itemBuilder: (_) => [
+      const PopupMenuItem(value: 'edit', child: Text('Chỉnh sửa')),
+      if (!accountKind.isDebt)
+        PopupMenuItem(value: 'archive', child: Text(account['archived'] == 1 ? 'Hiện lại' : 'Ẩn')),
+      if (accountKind.isMoney || accountKind == AccountKind.asset)
+        const PopupMenuItem(value: 'delete', child: Text('Xóa')),
+    ],
+    icon: const Icon(Icons.more_vert),
+  );
+}
+
 class AccountTile extends StatelessWidget {
-  const AccountTile(this.account, {super.key, this.onTap, this.showBook = false});
+  const AccountTile(this.account, {super.key, this.onTap, this.showBook = false, this.menu});
   final DataRowMap account;
   final VoidCallback? onTap;
   final bool showBook;
+  final Widget? menu;
   @override
   Widget build(BuildContext context) {
     final type = kind(account);
@@ -1008,12 +1081,18 @@ class AccountTile extends StatelessWidget {
             ? 'Đã lưu trữ'
             : showBook ? '${type.label} · ${account['book_name']}' : type.label,
       ),
-      trailing: AmountText(
-        balance,
-        style: TextStyle(
-          fontWeight: FontWeight.w700,
-          color: balance < 0 ? red : null,
-        ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AmountText(
+            balance,
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: balance < 0 ? red : null,
+            ),
+          ),
+          if (menu != null) menu!,
+        ],
       ),
     );
   }
@@ -1079,6 +1158,8 @@ class AccountsPage extends ConsumerWidget {
                   ))
                     AccountTile(
                       account,
+                      showBook: workspace.books.length > 1,
+                      menu: accountMenu(context, ref, workspace, account),
                       onTap: () =>
                           showAccount(context, ref, workspace, account),
                     ),
@@ -1096,7 +1177,7 @@ class AccountsPage extends ConsumerWidget {
               title: const Text('Nguồn tiền đã ẩn'),
               children: [
                 for (final account in accounts.where((a) => a['archived'] == 1))
-                  AccountTile(account, onTap: () => showAccount(context, ref, workspace, account)),
+                  AccountTile(account, menu: accountMenu(context, ref, workspace, account), onTap: () => showAccount(context, ref, workspace, account)),
               ],
             ),
         ],
@@ -1219,7 +1300,7 @@ Future<void> editAccountDialog(
                   onChanged: (v) => set(() => assetType = v!),
                 ),
                 PaddedField(
-                  label: 'Số lượng ban đầu',
+                  label: 'Số lượng (tùy chọn)',
                   initial: quantity,
                   onChanged: (v) => quantity = v.trim(),
                 ),
@@ -1281,7 +1362,7 @@ Future<void> editAccountDialog(
               ],
               if (assets || debts || type == AccountKind.card)
                 PaddedField(
-                  label: 'Ghi chú',
+                  label: 'Ghi chú (tùy chọn)',
                   initial: note,
                   onChanged: (v) => note = v.trim(),
                 ),
@@ -1358,6 +1439,7 @@ Future<void> editAccountDialog(
                           position: position,
                           color: color,
                           icon: existing['icon'] as String,
+                          expectedRevision: existing['revision'] as int,
                           details: details,
                         );
                       }
@@ -1449,56 +1531,7 @@ Future<void> showAccount(
           Wrap(
             spacing: 6,
             children: [
-              PopupMenuButton<String>(
-                tooltip: 'Quản lý',
-                onSelected: (action) async {
-                  if (action == 'edit') {
-                    Navigator.pop(sheet);
-                    await editAccountDialog(context, ref, workspace, existing: account, assets: accountKind == AccountKind.asset);
-                    return;
-                  }
-                  if (action == 'delete') {
-                    final yes = await showDialog<bool>(
-                      context: sheet,
-                      builder: (confirmation) => AlertDialog(
-                        title: const Text('Xóa mục này?'),
-                        content: const Text('Chỉ xóa khi chưa có giao dịch hoặc liên kết. Mục đã sử dụng có thể ẩn.'),
-                        actions: [
-                          TextButton(onPressed: () => Navigator.pop(confirmation, false), child: const Text('Hủy')),
-                          FilledButton(onPressed: () => Navigator.pop(confirmation, true), child: const Text('Xóa')),
-                        ],
-                      ),
-                    );
-                    if (yes != true || !sheet.mounted) return;
-                  }
-                  try {
-                    if (action == 'delete') {
-                      await store.deleteAccount(rowId(account));
-                    } else {
-                      await store.editAccount(
-                        rowId(account), rowName(account),
-                        archived: account['archived'] != 1,
-                        position: account['position'] as int,
-                        color: account['color'] as String,
-                        icon: account['icon'] as String,
-                        expectedRevision: account['revision'] as int,
-                      );
-                    }
-                    if (sheet.mounted) Navigator.pop(sheet);
-                  } catch (e) {
-                    if (sheet.mounted) ScaffoldMessenger.of(sheet).showSnackBar(SnackBar(
-                      content: Text(e is StateError ? e.message : 'Không thể thay đổi. Thử lại.'),
-                    ));
-                  }
-                },
-                itemBuilder: (_) => [
-                  const PopupMenuItem(value: 'edit', child: Text('Chỉnh sửa')),
-                  PopupMenuItem(value: 'archive', child: Text(account['archived'] == 1 ? 'Hiện lại' : 'Ẩn')),
-                  if (accountKind.isMoney || accountKind == AccountKind.asset)
-                    const PopupMenuItem(value: 'delete', child: Text('Xóa')),
-                ],
-                icon: const Icon(Icons.more_vert),
-              ),
+              accountMenu(context, ref, workspace, account, sheet: sheet),
               if (accountKind.isFunding && account['archived'] == 0)
                 OutlinedButton(
                   onPressed: () {
