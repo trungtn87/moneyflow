@@ -424,10 +424,10 @@ class MoneyStore extends GeneratedDatabase {
     });
   });
 
-  Future<String> addCategory(String book, AccountKind type, String name) => change(() async {
+  Future<String> addCategory(String book, AccountKind type, String name, {String icon = 'category'}) => change(() async {
     name = name.trim();
     if ((type != AccountKind.income && type != AccountKind.expense) ||
-        name.isEmpty || name.length > 120 || internalCategories.contains(name)) {
+        name.isEmpty || name.length > 120 || internalCategories.contains(name) || name == 'Khác' || icon == _deletedIcon || icon.length > 64) {
       throw ArgumentError('Tên danh mục không hợp lệ.');
     }
     if ((await rows('SELECT id FROM accounts WHERE book_id=? AND kind=? AND lower(name)=lower(?) AND icon<>?',
@@ -440,7 +440,7 @@ class MoneyStore extends GeneratedDatabase {
       throw StateError('Tên này thuộc một danh mục đã đổi tên.');
     }
     final id = prior == null ? canonical : ids.v4();
-    await _insertAccount(id, book, name, type, '#16805D', 'category');
+    await _insertAccount(id, book, name, type, '#16805D', icon);
     return id;
   });
 
@@ -453,6 +453,10 @@ class MoneyStore extends GeneratedDatabase {
         internalCategories.contains(current['name']) || internalCategories.contains(name) ||
         name == 'Khác' || name.isEmpty || name.length > 120) {
       throw ArgumentError('Danh mục không hợp lệ hoặc là danh mục mặc định.');
+    }
+    if (name != current['name'] &&
+        (await rows('SELECT 1 FROM entries WHERE account_id=? LIMIT 1', [id])).isNotEmpty) {
+      throw StateError('Danh mục đã có giao dịch. Bạn có thể ẩn hoặc đổi biểu tượng.');
     }
     final book = current['book_id'] as String;
     if ((await rows('SELECT id FROM accounts WHERE book_id=? AND kind=? AND lower(name)=lower(?) AND id<>? AND icon<>?',
