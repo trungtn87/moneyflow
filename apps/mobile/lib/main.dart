@@ -171,7 +171,7 @@ class _MoneyFlowState extends ConsumerState<MoneyFlow> {
         brightness: brightness,
       );
       return ThemeData(
-        fontFamily: widget.fontFamily,
+        fontFamily: widget.fontFamily ?? 'NotoSans',
         colorScheme: dark ? scheme : scheme.copyWith(primary: green),
         scaffoldBackgroundColor: dark
             ? const Color(0xff101c18)
@@ -183,7 +183,7 @@ class _MoneyFlowState extends ConsumerState<MoneyFlow> {
           centerTitle: false,
           scrolledUnderElevation: 0,
           titleTextStyle: TextStyle(
-            fontFamily: widget.fontFamily,
+            fontFamily: widget.fontFamily ?? 'NotoSans',
             color: scheme.onSurface,
             fontSize: 21,
             fontWeight: FontWeight.w800,
