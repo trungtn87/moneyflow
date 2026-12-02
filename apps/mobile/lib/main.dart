@@ -132,6 +132,7 @@ GoRouter newRouter() => GoRouter(
           initialOperation: operation ?? Operation.expense,
           initialSource: state.uri.queryParameters['source'],
           initialCounterpart: state.uri.queryParameters['counterpart'],
+          initialCategory: state.uri.queryParameters['category'],
           draft: state.extra as DataRowMap?,
         );
       },
@@ -505,7 +506,7 @@ class SectionLabel extends StatelessWidget {
   final Widget? action;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 22, bottom: 10),
+    padding: const EdgeInsets.only(top: 14, bottom: 6),
     child: Row(
       children: [
         Expanded(
@@ -648,10 +649,38 @@ class _DashboardState extends ConsumerState<Dashboard> {
                 a['archived'] == 0,
           )
           .toList();
+      Widget periodPicker() => TextButton.icon(
+                onPressed: () async {
+                  final date = await showDatePicker(
+                    context: context,
+                    initialDate: DateTime.parse(monthStart(period)),
+                    firstDate: DateTime(2000),
+                    lastDate: DateTime(2099),
+                    helpText: 'Chọn kỳ báo cáo',
+                  );
+                  if (date != null && mounted) {
+                    setState(
+                      () => period = date.toIso8601String().substring(0, 7),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.calendar_today_outlined, size: 15),
+                label: Text('${period.substring(5)}/${period.substring(0, 4)}'),
+              );
+      final layout = ref.watch(dashboardLayoutProvider).value ?? defaultDashboardLayout;
+      final shown = [for (final (id, visible) in layout) if (visible) id];
+      final flowVisible = shown.contains('flow');
+      final expenseVisible = shown.contains('expense');
+      final netIndex = shown.indexOf('net');
+      final balanceIndex = shown.indexOf('balances');
+      final combined = netIndex >= 0 && balanceIndex == netIndex + 1;
       final blocks = <String, List<Widget>>{
-        'net': [_NetWorth(summary: summary), const SizedBox(height: 8)],
+        'net': [
+          _NetWorth(summary: summary, showBalances: combined),
+          const SizedBox(height: 8),
+        ],
         'balances': [
-          Panel(
+          if (!combined) Panel(
             child: Column(
               children: [
                 _BalanceLine('Tổng tiền đang có', summary.money),
@@ -661,9 +690,10 @@ class _DashboardState extends ConsumerState<Dashboard> {
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          if (!combined) const SizedBox(height: 8),
         ],
         'flow': [
+          SectionLabel('Thu chi trong tháng', action: periodPicker()),
           FutureBuilder(
             future: store.totals(
               book: book,
@@ -763,37 +793,10 @@ class _DashboardState extends ConsumerState<Dashboard> {
       return ListView(
         padding: const EdgeInsets.fromLTRB(18, 0, 18, 26),
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: BookFilter(workspace.books),
-                ),
-              ),
-              TextButton.icon(
-                onPressed: () async {
-                  final date = await showDatePicker(
-                    context: context,
-                    initialDate: DateTime.parse(monthStart(period)),
-                    firstDate: DateTime(2000),
-                    lastDate: DateTime(2099),
-                    helpText: 'Chọn kỳ báo cáo',
-                  );
-                  if (date != null && mounted) {
-                    setState(
-                      () => period = date.toIso8601String().substring(0, 7),
-                    );
-                  }
-                },
-                icon: const Icon(Icons.calendar_today_outlined, size: 15),
-                label: Text('${period.substring(5)}/${period.substring(0, 4)}'),
-              ),
-            ],
-          ),
-          for (final (id, visible)
-              in ref.watch(dashboardLayoutProvider).value ??
-                  defaultDashboardLayout)
+          if (workspace.books.length > 1) BookFilter(workspace.books),
+          if (!flowVisible && expenseVisible)
+            Align(alignment: Alignment.centerRight, child: periodPicker()),
+          for (final (id, visible) in layout)
             if (visible) ...?blocks[id],
         ],
       );
@@ -802,8 +805,9 @@ class _DashboardState extends ConsumerState<Dashboard> {
 }
 
 class _NetWorth extends StatelessWidget {
-  const _NetWorth({required this.summary});
+  const _NetWorth({required this.summary, this.showBalances = false});
   final FinancialSummary summary;
+  final bool showBalances;
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(16),
@@ -815,8 +819,11 @@ class _NetWorth extends StatelessWidget {
       ),
       borderRadius: BorderRadius.circular(22),
     ),
-    child: Row(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Row(
+          children: [
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -859,6 +866,26 @@ class _NetWorth extends StatelessWidget {
             ),
           ),
         ),
+          ],
+        ),
+        if (showBalances) ...[
+          const Divider(color: Color(0x55FFFFFF)),
+          for (final (label, value) in [
+            ('Tiền đang có', summary.money),
+            ('Tài sản khác', summary.assets),
+            ('Phải thu', summary.receivable),
+            ('Phải trả', summary.liabilities),
+          ])
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(child: Text(label, style: const TextStyle(color: Color(0xffb8d7c8)))),
+                  AmountText(value, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                ],
+              ),
+            ),
+        ],
       ],
     ),
   );
@@ -1613,10 +1640,11 @@ class EntryPage extends ConsumerStatefulWidget {
     required this.initialOperation,
     this.initialSource,
     this.initialCounterpart,
+    this.initialCategory,
     this.draft,
   });
   final Operation initialOperation;
-  final String? initialSource, initialCounterpart;
+  final String? initialSource, initialCounterpart, initialCategory;
   final DataRowMap? draft;
   @override
   ConsumerState<EntryPage> createState() => _EntryPageState();
@@ -1675,6 +1703,7 @@ class _EntryPageState extends ConsumerState<EntryPage> {
   void initState() {
     super.initState();
     counterpart = widget.initialCounterpart;
+    category = widget.initialCategory;
     final draft = widget.draft;
     if (draft != null) applyDraft(draft);
     final store = ref.read(storeProvider);
@@ -1902,25 +1931,29 @@ class _EntryPageState extends ConsumerState<EntryPage> {
               ),
             ),
             const SizedBox(height: 12),
-            SelectField<Operation>(
-              label: 'Loại giao dịch',
-              value: operation,
-              options: [
-                for (final value in Operation.values.where(
-                  (v) => v != Operation.opening,
-                ))
-                  (value, value.label),
-              ],
-              onChanged: (v) => setState(() {
-                loaded = true;
-                operation = v!;
-                category = null;
-                counterpart = null;
-                fee = 0;
-                cost = null;
-                splitInput = '';
-              }),
-            ),
+            if (const [Operation.expense, Operation.income, Operation.transfer].contains(widget.initialOperation) &&
+                widget.draft == null)
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final value in const [Operation.expense, Operation.income, Operation.transfer])
+                    ChoiceChip(
+                      label: Text(value.label),
+                      selected: value == operation,
+                      onSelected: (_) => setState(() {
+                        loaded = true;
+                        operation = value;
+                        category = null;
+                        counterpart = null;
+                        fee = 0;
+                        cost = null;
+                        splitInput = '';
+                      }),
+                    ),
+                ],
+              )
+            else
+              SectionLabel(operation.label),
             SelectField<String>(
               label: 'Nguồn tiền / tài sản',
               value: target,
@@ -2263,6 +2296,18 @@ Future<void> showTransaction(
             child: const Text('Đóng'),
           ),
           if (active) ...[
+            if (operation == Operation.expense)
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(dialog);
+                  context.push(Uri(path: '/entry', queryParameters: {
+                    'type': Operation.refund.name,
+                    'source': tx['source_id'] as String,
+                    'category': tx['category'] as String,
+                  }).toString());
+                },
+                child: const Text('Hoàn tiền'),
+              ),
             TextButton(
               onPressed: () {
                 Navigator.pop(dialog);
