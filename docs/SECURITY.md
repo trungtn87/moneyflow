@@ -3,7 +3,7 @@
 - SQLite trên Android dùng SQLCipher. Khóa 256 bit sinh bằng nguồn ngẫu nhiên bảo mật và lưu qua Secure Storage. Chương trình yêu cầu hỗ trợ cipher trước khi mở dữ liệu. Kiểm thử mở lại file thiếu khóa đã bị từ chối.
 - PIN được biến đổi bằng PBKDF2-HMAC-SHA256 với salt riêng và 600.000 vòng. Độ trễ tăng sau nhiều lần sai. Sinh trắc học gọi API hệ điều hành. Ảnh chụp trong trình đa nhiệm Android 13 trở lên bị tắt.
 - File sao lưu mã hóa dùng AES-256-GCM và PBKDF2-HMAC-SHA256. Kiểm thử từ chối mật khẩu sai và checksum sai. JSON, CSV và XLSX xuất theo yêu cầu người dùng ở dạng đọc được.
-- Kiểm tra manifest APK phát hành trong CI để xác nhận ứng dụng chạy không có quyền Internet. Thông báo mặc định dùng nội dung chung. Widget mặc định ẩn số tiền.
+- CI xác nhận APK mặc định không yêu cầu quyền Internet. Bản phát hành cấu hình endpoint HTTPS có quyền này để đồng bộ tùy chọn; token được gắn với endpoint đã liên kết. Thông báo công nợ dùng nội dung chung. Widget mặc định ẩn số tiền.
 
 ## Hồ sơ backend thử nghiệm
 

@@ -1,5 +1,6 @@
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.util.Base64
 import java.util.Locale
 
 plugins {
@@ -53,10 +54,21 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach {
     dependsOn(verifyMoneyFlowReleaseSigning)
 }
 
+val cloudSyncEnabled = providers.gradleProperty("dart-defines").orNull.orEmpty()
+    .split(",")
+    .any { encoded ->
+        runCatching { String(Base64.getDecoder().decode(encoded), Charsets.UTF_8) }
+            .getOrNull()?.startsWith("MONEYFLOW_API_URL=https://") == true
+    }
+
 android {
     namespace = "vn.tnt.moneyflow"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
+
+    if (cloudSyncEnabled) {
+        sourceSets.getByName("release").manifest.srcFile("src/cloud/AndroidManifest.xml")
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

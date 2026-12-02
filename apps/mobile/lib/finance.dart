@@ -4,6 +4,10 @@ const vietnamOffset = Duration(hours: 7);
 String businessDate(DateTime instant) =>
     instant.toUtc().add(vietnamOffset).toIso8601String().substring(0, 10);
 
+bool validBusinessDate(String date) =>
+    RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date) &&
+    DateTime.tryParse(date)?.toIso8601String().substring(0, 10) == date;
+
 enum AccountKind {
   cash('Tiền mặt'),
   bank('Ngân hàng'),
@@ -23,6 +27,7 @@ enum AccountKind {
   final String label;
 
   bool get isMoney => index <= custom.index;
+  bool get isDebt => this == card || this == payable || this == receivable;
   bool get isFunding => isMoney || this == card;
   bool get isCredit =>
       this == card || this == payable || this == income || this == equity;

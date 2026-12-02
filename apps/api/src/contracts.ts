@@ -32,6 +32,7 @@ const postingDocument = z.strictObject({
       amount:z.number().int().min(-100_000_000_000_000).max(100_000_000_000_000),
       splits:z.array(z.object({name,amount:money.min(1)})).max(90),fee:money,
       carryingValue:money.nullable(),assetUnits:money.min(1).optional(),
+      debtDue:day.optional(),
       businessTime:z.string().regex(/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/).optional(),
       cardPlan:z.strictObject({periods:z.number().int().min(2).max(600),firstDue:day,
         annualBasisPoints:z.number().int().min(0).max(100000)}).optional(),
@@ -51,6 +52,24 @@ const itemTypes = {
     statement_day:z.number().int().min(1).max(31),minimum:money,statement_balance:money,
     interest_bp:z.number().int().min(0).max(100000),installments:z.number().int().min(0).max(600),
     method:safeText(70),asset_type:safeText(70),quantity:safeText(80),
+    loan: z.strictObject({
+      mode:z.enum(['flexible','interestOnly','installment']),
+      start:day,first_due:day,maturity:day,
+      months:z.union([z.literal(1),z.literal(3),z.literal(12)]),
+      anchor:z.number().int().min(1).max(31),
+      basis:z.enum(['periodic','act365','act360']),
+      flat:z.boolean(),bp:z.number().int().min(0).max(100000),
+      period_interest:money.nullable(),
+      custom_dates:z.array(day).max(600),
+      rates:z.array(z.strictObject({effective:day,bp:z.number().int().min(0).max(100000)})).max(100),
+    }).optional(),
+    replaces_debt:uuid.optional(),
+    closed_date:day.optional(),
+    interest_notices:z.array(z.number().int().min(0).max(90)).max(3).optional(),
+    maturity_notices:z.array(z.number().int().min(0).max(90)).max(3).optional(),
+    actual_interest:z.record(day,money).optional(),
+    locked_periods:z.record(day,z.strictObject({principal:money,interest:money})).optional(),
+    past_periods:z.array(z.strictObject({due:day,principal:money,interest:money})).max(600).optional(),
   }),
   budget: z.object({name,target:money.min(1),monthly:z.boolean(),start:day,end:day,category:safeText(120)}),
   saving: z.object({name,target:money.min(1),due:z.union([day,z.literal('')]),source:uuid.nullable(),saved:money}),
@@ -62,9 +81,10 @@ const itemTypes = {
 };
 const item = z.strictObject({
   id:uuid,book_id:uuid,type:z.enum(['account_details','budget','saving','recurring']),
-  data:safeText(10000),revision,
+  data:safeText(100000),revision,
 }).refine(value => {
   try {
+    if (value.type !== 'account_details' && value.data.length > 10000) return false;
     return itemTypes[value.type].safeParse(JSON.parse(value.data)).success;
   } catch {
     return false;
@@ -74,13 +94,18 @@ const edit = z.strictObject({
   id:uuid,book_id:uuid,replacement_id:uuid.nullable(),reversal:postingDocument,replacement:postingDocument.nullable(),
 });
 const envelope = {id:uuid,entityId:uuid,base:z.number().int().nonnegative().max(2147483646)};
-export const mutation = z.discriminatedUnion('entity',[
+const individualMutation = z.discriminatedUnion('entity',[
   z.strictObject({...envelope,entity:z.literal('book'),data:book}),
   z.strictObject({...envelope,entity:z.literal('account'),data:account}),
   z.strictObject({...envelope,entity:z.literal('transaction'),data:postingDocument}),
   z.strictObject({...envelope,entity:z.literal('item'),data:item}),
   z.strictObject({...envelope,entity:z.literal('revision'),data:edit}),
 ]);
+const debtBatch = z.strictObject({
+  ...envelope,base:z.literal(0),entity:z.literal('debt_batch'),
+  data:z.strictObject({id:uuid,mutations:z.array(individualMutation).min(1).max(30)}),
+});
+export const mutation = z.union([individualMutation,debtBatch]);
 export type Mutation = z.infer<typeof mutation>;
 export const pushRequest = z.strictObject({mutations:z.array(mutation).min(1).max(100)});
 export const cursor = z.string().regex(/^(0|[1-9][0-9]{0,18})$/).refine(value => BigInt(value) <= 9223372036854775807n);

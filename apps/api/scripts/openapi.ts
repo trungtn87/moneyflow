@@ -41,7 +41,10 @@ const document = {
     securitySchemes:{deviceToken:{type:'http',scheme:'bearer'}},
     schemas:{
       EmailRequest:schema(emailRequest),VerifyRequest:schema(verifyRequest),
-      Mutation:schema(mutation),PushRequest:schema(pushRequest),
+      Mutation:schema(mutation),
+      PushRequest:{...schema(pushRequest), properties:{
+        mutations:{type:'array',minItems:1,maxItems:100,items:ref('Mutation')},
+      }},
       Status:{type:'object',required:['status'],properties:{status:{type:'string'}}},
       Error:{type:'object',required:['error'],properties:{error:{type:'string'},requestId:{type:'string'}}},
       Session:{type:'object',required:['token','userId','deviceId','expiresIn'],properties:{

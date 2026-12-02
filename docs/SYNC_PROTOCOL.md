@@ -1,6 +1,6 @@
-# Đồng bộ của giai đoạn thử nghiệm
+# Giao thức đồng bộ
 
-Tài liệu này ghi lại thiết kế backend thử nghiệm. Bản Android cá nhân dùng SQLite và sao lưu, khôi phục bằng file.
+SQLite, sao lưu và khôi phục bằng file hoạt động độc lập. Đồng bộ HTTPS khả dụng trong bản build có endpoint tương thích.
 
 1. Mobile ghi nghiệp vụ và mutation UUID vào SQLite trong cùng một transaction. Tạo sổ, nguồn và bút toán theo thứ tự phụ thuộc.
 2. Push tối đa 30 mutation mỗi batch từ mobile. API chấp nhận tối đa 100. Server khóa hàng của user để sắp xếp thứ tự ghi, kiểm tra idempotency và revision. Batch trả về kết quả đến mutation lỗi đầu tiên. Bản đảo và bản thay thế cùng một mutation.
@@ -12,3 +12,11 @@ Tài liệu này ghi lại thiết kế backend thử nghiệm. Bản Android c�
 ## Giới hạn và phép thử
 
 Đã thử retry, xung đột, phân trang, thu hồi và cô lập dữ liệu trên PostgreSQL cục bộ, driver Neon HTTP và tuyến HTTPS của Worker QA kết nối nhánh Neon QA. Các lượt QA dùng phiên thiết bị tổng hợp. SQLite đã qua kiểm thử phát lại nhiều trang. Việc xây lại working database quét journal khi có thay đổi. Cần đo trên lịch sử nhiều năm và thử cài lại, mất mạng giữa request, hết hạn phiên và hòa giải trên hai thiết bị qua Worker thật.
+
+## Đồng bộ tùy chọn sau nâng cấp công nợ
+
+Bản build có `--dart-define=MONEYFLOW_API_URL=https://<worker-qa>` hiển thị liên kết email trong Cài đặt. SQLite và file backup dùng được khi ngoại tuyến hoặc chưa liên kết. Bản build mặc định không cấu hình endpoint. Khóa phiên và token thiết bị dùng Secure Storage. Chỉ bật endpoint đã triển khai hợp đồng tương thích với migration 005.
+
+SQLite ghi ledger, hồ sơ và outbox cùng transaction. Tạo khoản nợ, sửa opening, cập nhật liên kết kỳ thanh toán và tất toán/vay lại dùng `debt_batch`. PostgreSQL ghi cả batch hoặc hoàn tác cả nhóm, kể cả metadata. Một UUID nhóm có một cursor và được thử lại nguyên nội dung. Khi phát hiện xung đột, cả nhóm được giữ trong journal. Có thể chọn dữ liệu cloud rồi mở lại khoản nợ để nhập lại thay đổi từ phiên bản mới. Đồng bộ dừng gửi trong lúc cần giải quyết xung đột.
+
+Backup v1 tiếp nhận nhóm công nợ khi khôi phục bằng bản app hỗ trợ Issue #2. Bản cập nhật vẫn đọc lịch sử v1 cũ. Khi đang có xung đột, backup lấy journal cloud đến cursor đã hiện thực hóa và các thay đổi còn trong outbox để khôi phục đúng dữ liệu đang hiển thị.

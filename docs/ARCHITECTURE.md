@@ -13,3 +13,7 @@ Giao dịch gốc và các bút toán đã ghi được giữ lại. Ghi đảo 
 ## ADR 0004 · Bản Android cá nhân
 
 Bản Android bỏ luồng đăng nhập và kết nối Worker. Mã API và migration được giữ để lưu lại giai đoạn thử nghiệm cloud. Schema SQLite và nhật ký hiện có tiếp tục được dùng cho file sao lưu để giữ khả năng mở dữ liệu từ bản trước.
+
+## ADR 0005 · Đồng bộ cloud tùy chọn
+
+Bản build có endpoint HTTPS có thể liên kết phiên đồng bộ qua Worker và Neon. SQLite xử lý nghiệp vụ và báo cáo tại chỗ. Mutation nhóm công nợ giữ nguyên tử từ SQLite qua PostgreSQL, rồi trở lại SQLite khi pull và khôi phục.
