@@ -980,6 +980,7 @@ Widget accountMenu(
   Workspace workspace,
   DataRowMap account, {
   BuildContext? sheet,
+  bool openingOnly = false,
 }) {
   final accountKind = kind(account);
   final store = ref.read(storeProvider);
@@ -999,17 +1000,17 @@ Widget accountMenu(
         }
         return;
       }
-      if (action == 'delete') {
+      if (action == 'delete' || action == 'cancelOpening') {
         final yes = await showDialog<bool>(
           context: sheet ?? context,
           builder: (confirmation) => AlertDialog(
-            title: const Text('Xóa mục này?'),
-            content: const Text(
-              'Chỉ xóa khi chưa có giao dịch hoặc liên kết. Nếu nhập nhầm số dư đầu kỳ, hãy điều chỉnh về số dư đúng rồi ẩn.',
-            ),
+            title: Text(action == 'delete' ? 'Xóa mục này?' : 'Hủy số dư đầu kỳ?'),
+            content: Text(action == 'delete'
+                ? 'Chỉ xóa khi chưa có giao dịch hoặc liên kết. Nếu nhập nhầm số dư đầu kỳ, mở chi tiết để điều chỉnh và ẩn.'
+                : 'Ghi một bút toán điều chỉnh số dư về 0 và ẩn mục này. Lịch sử vẫn được giữ.'),
             actions: [
               TextButton(onPressed: () => Navigator.pop(confirmation, false), child: const Text('Hủy')),
-              FilledButton(onPressed: () => Navigator.pop(confirmation, true), child: const Text('Xóa')),
+              FilledButton(onPressed: () => Navigator.pop(confirmation, true), child: Text(action == 'delete' ? 'Xóa' : 'Xác nhận')),
             ],
           ),
         );
@@ -1018,6 +1019,8 @@ Widget accountMenu(
       try {
         if (action == 'delete') {
           await store.deleteAccount(rowId(account));
+        } else if (action == 'cancelOpening') {
+          await store.cancelOpeningAndArchive(rowId(account));
         } else {
           await store.editAccount(
             rowId(account), rowName(account),
@@ -1039,6 +1042,8 @@ Widget accountMenu(
       const PopupMenuItem(value: 'edit', child: Text('Chỉnh sửa')),
       if (!accountKind.isDebt)
         PopupMenuItem(value: 'archive', child: Text(account['archived'] == 1 ? 'Hiện lại' : 'Ẩn')),
+      if (openingOnly && (accountKind.isMoney || accountKind == AccountKind.asset))
+        const PopupMenuItem(value: 'cancelOpening', child: Text('Hủy số dư đầu kỳ và ẩn')),
       if (accountKind.isMoney || accountKind == AccountKind.asset)
         const PopupMenuItem(value: 'delete', child: Text('Xóa')),
     ],
@@ -1063,38 +1068,34 @@ class AccountTile extends StatelessWidget {
           ) ??
           green.toARGB32(),
     );
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 5),
-      dense: true,
-      onTap: onTap,
-      leading: CircleAvatar(
-        backgroundColor: tint.withValues(alpha: 0.13),
-        child: Icon(kindIcon(type), color: tint, size: 21),
-      ),
-      title: Text(
-        rowName(account),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      subtitle: Text(
-        account['archived'] == 1
-            ? 'Đã lưu trữ'
-            : showBook ? '${type.label} · ${account['book_name']}' : type.label,
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AmountText(
-            balance,
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              color: balance < 0 ? red : null,
-            ),
-          ),
-          if (menu != null) menu!,
-        ],
-      ),
+    final subtitle = account['archived'] == 1
+        ? 'Đã ẩn'
+        : showBook ? '${type.label} · ${account['book_name']}' : type.label;
+    Widget amount() => AmountText(
+      balance,
+      style: TextStyle(fontWeight: FontWeight.w700, color: balance < 0 ? red : null),
     );
+    return LayoutBuilder(builder: (context, constraints) {
+      final compact = menu != null && constraints.maxWidth < 360;
+      return ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 5),
+        dense: true,
+        onTap: onTap,
+        leading: CircleAvatar(
+          backgroundColor: tint.withValues(alpha: 0.13),
+          child: Icon(kindIcon(type), color: tint, size: 21),
+        ),
+        title: Text(rowName(account), maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: compact
+            ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(subtitle), amount(),
+              ])
+            : Text(subtitle),
+        trailing: compact
+            ? menu
+            : Row(mainAxisSize: MainAxisSize.min, children: [amount(), if (menu != null) menu!]),
+      );
+    });
   }
 }
 
@@ -1531,7 +1532,8 @@ Future<void> showAccount(
           Wrap(
             spacing: 6,
             children: [
-              accountMenu(context, ref, workspace, account, sheet: sheet),
+              accountMenu(context, ref, workspace, account, sheet: sheet,
+                openingOnly: entries.length == 1 && entries.single['operation'] == 'opening'),
               if (accountKind.isFunding && account['archived'] == 0)
                 OutlinedButton(
                   onPressed: () {
