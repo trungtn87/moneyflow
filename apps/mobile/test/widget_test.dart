@@ -76,8 +76,6 @@ void main() {
     expect(create, findsOneWidget);
     await tester.tap(create);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Cá nhân'));
-    await tester.pump();
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 100)),
     );

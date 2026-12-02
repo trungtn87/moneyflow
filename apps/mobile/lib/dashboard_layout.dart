@@ -7,10 +7,8 @@ const dashboardSections = {
   'net': 'Tổng tài sản ròng',
   'balances': 'Số dư tài sản và công nợ',
   'flow': 'Thu nhập và chi tiêu',
-  'planning': 'Lối tắt kế hoạch',
   'accounts': 'Nguồn tiền',
   'expense': 'Cơ cấu chi tiêu',
-  'budget': 'Tiến độ ngân sách',
   'due': 'Sắp đến hạn',
   'recent': 'Giao dịch gần đây',
 };

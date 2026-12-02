@@ -136,15 +136,6 @@ class LedgerInsights extends ConsumerWidget {
             );
           },
         ),
-        const SectionLabel('Dòng tiền dự kiến'),
-        Panel(
-          child: Column(
-            children: [
-              for (final days in [7, 30, 90])
-                _Measure('$days ngày tới', _projectedFlow(workspace, days)),
-            ],
-          ),
-        ),
         const SectionLabel('Tiến độ công nợ'),
         if (!workspace.accounts.any(
           (row) =>
@@ -203,23 +194,6 @@ void netWorthHistory(BuildContext context, String month) =>
         ),
       ),
     );
-
-int _projectedFlow(Workspace workspace, int days) {
-  final from = shiftDate(today, 1);
-  final until = shiftDate(today, days);
-  final sourceKinds = {
-    for (final account in workspace.accounts) rowId(account): kind(account),
-  };
-  return workspace.recurring
-      .where((rule) => rule['enabled'] != false)
-      .fold<int>(
-        0,
-        (sum, rule) =>
-            sum +
-            expectedMoneyFlow(rule, source: sourceKinds[rule['source']]) *
-                occurrenceDates(rule, from, until).length,
-      );
-}
 
 Future<(int, int)> _monthlyComparison(
   MoneyStore store,

@@ -64,8 +64,8 @@ final workspaceProvider = FutureProvider<Workspace>((ref) async {
     await store.accounts(),
     await store.totals(book: book),
     await store.transactions(book: book),
-    await store.items('budget', book),
-    await store.items('recurring', book),
+    const [],
+    const [],
     await store.items('account_details', book),
   );
 });
@@ -139,7 +139,9 @@ GoRouter newRouter() => GoRouter(
     GoRoute(path: '/settings', builder: (_, _) => const SettingsPage()),
     GoRoute(
       path: '/planning/:area',
-      builder: (_, state) => PlanningPage(area: state.pathParameters['area']!),
+      redirect: (_, state) =>
+          state.pathParameters['area'] == 'asset' ? null : '/',
+      builder: (_, _) => const PlanningPage(area: 'asset'),
     ),
     GoRoute(path: '/history', builder: (_, _) => const HistoryPage()),
   ],
@@ -349,7 +351,7 @@ class AppShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    const routes = ['/', '/accounts', '/entry', '/debts', '/reports'];
+    const routes = ['/', '/accounts', '/entry', '/debts', '/planning/asset'];
     final selection = routes.indexOf(path);
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
@@ -371,6 +373,11 @@ class AppShell extends ConsumerWidget {
             ),
           ),
           IconButton(
+            tooltip: 'Báo cáo',
+            onPressed: () => context.go('/reports'),
+            icon: const Icon(Icons.bar_chart_rounded),
+          ),
+          IconButton(
             tooltip: 'Cài đặt',
             onPressed: () => context.push('/settings'),
             icon: const Icon(Icons.tune_rounded),
@@ -383,7 +390,7 @@ class AppShell extends ConsumerWidget {
         height: 68,
         selectedIndex: selection < 0 ? 0 : selection,
         onDestinationSelected: (index) {
-          if (index == 2) {
+          if (index == 2 || index == 4) {
             context.push(routes[index]);
           } else {
             context.go(routes[index]);
@@ -418,8 +425,8 @@ class AppShell extends ConsumerWidget {
             label: 'Công nợ',
           ),
           const NavigationDestination(
-            icon: Icon(Icons.bar_chart_rounded),
-            label: 'Báo cáo',
+            icon: Icon(Icons.diamond_outlined),
+            label: 'Tài sản',
           ),
         ],
       ),
@@ -501,6 +508,7 @@ class BookFilter extends ConsumerWidget {
   final List<DataRowMap> books;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (books.length <= 1) return const SizedBox.shrink();
     final current = ref.watch(activeBookProvider);
     return PopupMenuButton<String>(
       tooltip: 'Chọn sổ tài chính',
@@ -576,48 +584,7 @@ Future<String?> textDialog(
 
 Future<void> createBook(BuildContext context, WidgetRef ref) async {
   final store = ref.read(storeProvider);
-  var name = '';
-  final selected = await showDialog<String>(
-    context: context,
-    builder: (dialog) => AlertDialog(
-      title: const Text('Tạo sổ tài chính'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Wrap(
-            spacing: 6,
-            children: [
-              for (final type in ['Cá nhân', 'Gia đình', 'Kinh doanh'])
-                ActionChip(
-                  label: Text(type),
-                  onPressed: () => Navigator.pop(dialog, type),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            autofocus: true,
-            decoration: const InputDecoration(labelText: 'Tên sổ tùy chỉnh'),
-            maxLength: 120,
-            onChanged: (text) => name = text.trim(),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialog),
-          child: const Text('Hủy'),
-        ),
-        FilledButton(
-          onPressed: () {
-            if (name.isNotEmpty) Navigator.pop(dialog, name);
-          },
-          child: const Text('Lưu'),
-        ),
-      ],
-    ),
-  );
-  if (selected != null) await store.addBook(selected);
+  if ((await store.books()).isEmpty) await store.addBook('Cá nhân');
 }
 
 class Dashboard extends ConsumerStatefulWidget {
@@ -663,12 +630,6 @@ class _DashboardState extends ConsumerState<Dashboard> {
                 a['archived'] == 0,
           )
           .toList();
-      final actions = [
-        (Icons.pie_chart_outline, 'Ngân sách', 'budget'),
-        (Icons.savings_outlined, 'Tiết kiệm', 'saving'),
-        (Icons.diamond_outlined, 'Tài sản', 'asset'),
-        (Icons.calendar_month_outlined, 'Lịch', 'recurring'),
-      ];
       final blocks = <String, List<Widget>>{
         'net': [_NetWorth(summary: summary), const SizedBox(height: 12)],
         'balances': [
@@ -718,41 +679,6 @@ class _DashboardState extends ConsumerState<Dashboard> {
           ),
           const SizedBox(height: 12),
         ],
-        'planning': [
-          Row(
-            children: [
-              for (final (icon, label, route) in actions)
-                Expanded(
-                  child: TextButton(
-                    onPressed: () => context.push('/planning/$route'),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 10,
-                        horizontal: 1,
-                      ),
-                    ),
-                    child: Column(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .primary
-                                .withValues(alpha: 0.09),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Icon(icon, size: 22),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(label, style: const TextStyle(fontSize: 11)),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
         'accounts': [
           SectionLabel(
             'Nguồn tiền',
@@ -783,26 +709,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
           const SectionLabel('Cơ cấu chi tiêu'),
           ExpenseChart(book: book, period: period),
         ],
-        'budget': [
-          const SectionLabel('Tiến độ ngân sách'),
-          BudgetList(items: workspace.budgets, period: period),
-        ],
-        'due': [
-          DebtObligations(workspace: workspace),
-          SectionLabel(
-            'Sắp đến hạn',
-            action: TextButton(
-              onPressed: () => context.push('/planning/recurring'),
-              child: const Text('Xem lịch'),
-            ),
-          ),
-          DueList(
-            items: [
-              ...workspace.recurring,
-              ...outstandingDueDetails(workspace.accounts, workspace.details),
-            ],
-          ),
-        ],
+        'due': [DebtObligations(workspace: workspace)],
         'recent': [
           SectionLabel(
             'Giao dịch gần đây',
@@ -861,10 +768,15 @@ class _DashboardState extends ConsumerState<Dashboard> {
               ),
             ],
           ),
+          TextButton.icon(
+            onPressed: () => context.go('/reports'),
+            icon: const Icon(Icons.bar_chart_rounded),
+            label: const Text('Báo cáo'),
+          ),
           for (final (id, visible)
               in ref.watch(dashboardLayoutProvider).value ??
                   defaultDashboardLayout)
-            if (visible) ...blocks[id]!,
+            if (visible) ...?blocks[id],
         ],
       );
     },
@@ -1722,8 +1634,6 @@ class _EntryPageState extends ConsumerState<EntryPage> {
   int fee = 0;
   int? cost;
   String assetQuantity = '';
-  int installmentPeriods = 0, installmentRate = 0;
-  String installmentDue = '';
   bool saving = false, more = false, fixed = false, loaded = false;
   String? error;
 
@@ -1773,10 +1683,6 @@ class _EntryPageState extends ConsumerState<EntryPage> {
     assetQuantity = units == 0 ? '' : formatAssetUnits(units);
     cost = parameters['carryingValue'] as int?;
     businessTime = parameters['businessTime'] as String? ?? '';
-    final installments = cardInstallmentFromJson(parameters['cardPlan']);
-    installmentPeriods = installments?.periods ?? 0;
-    installmentDue = installments?.firstDue ?? '';
-    installmentRate = installments?.annualBasisPoints ?? 0;
     splitInput = (parameters['splits'] as List)
         .map((split) => '${split['name']}:${split['amount']}')
         .join(', ');
@@ -1786,17 +1692,11 @@ class _EntryPageState extends ConsumerState<EntryPage> {
         fee > 0 ||
         cost != null ||
         splitInput.isNotEmpty ||
-        businessTime.isNotEmpty ||
-        installmentPeriods > 0;
+        businessTime.isNotEmpty;
     loaded = true;
   }
 
-  Future<void> save(
-    bool again,
-    String? selected,
-    String? destination, {
-    required bool card,
-  }) async {
+  Future<void> save(bool again, String? selected, String? destination) async {
     loaded = true;
     final value = int.tryParse(amount.text.replaceAll('.', ''));
     if (selected == null ||
@@ -1833,16 +1733,6 @@ class _EntryPageState extends ConsumerState<EntryPage> {
         note: note,
         businessTime: businessTime,
         assetUnits: parseAssetUnits(assetQuantity),
-        cardPlan:
-            card && operation == Operation.expense && installmentPeriods != 0
-            ? (
-                periods: installmentPeriods,
-                firstDue: installmentDue.isEmpty
-                    ? occurrenceDate(date, 'month', 1)
-                    : installmentDue,
-                annualBasisPoints: installmentRate,
-              )
-            : null,
         tags: tags
             .split(',')
             .map((t) => t.trim())
@@ -1916,7 +1806,6 @@ class _EntryPageState extends ConsumerState<EntryPage> {
             sources.where((a) => a['id'] == source).firstOrNull ??
             sources.firstOrNull;
         final target = selected == null ? null : rowId(selected);
-        final isCard = selected != null && kind(selected) == AccountKind.card;
         final others = available
             .where(
               (a) =>
@@ -1974,7 +1863,7 @@ class _EntryPageState extends ConsumerState<EntryPage> {
                 ),
                 onSubmitted: (_) => saving
                     ? null
-                    : save(false, target, destination, card: isCard),
+                    : save(false, target, destination),
               ),
             ),
             const SizedBox(height: 12),
@@ -2167,27 +2056,6 @@ class _EntryPageState extends ConsumerState<EntryPage> {
                   initial: splitInput,
                   onChanged: (v) => splitInput = v,
                 ),
-              if (isCard && operation == Operation.expense) ...[
-                PaddedField(
-                  label: 'Số kỳ trả góp thẻ',
-                  numeric: true,
-                  initial: installmentPeriods == 0 ? '' : '$installmentPeriods',
-                  onChanged: (value) =>
-                      installmentPeriods = int.tryParse(value) ?? 0,
-                ),
-                PaddedField(
-                  label: 'Ngày kỳ đầu (yyyy-MM-dd)',
-                  initial: installmentDue,
-                  onChanged: (value) => installmentDue = value.trim(),
-                ),
-                PaddedField(
-                  label: 'Lãi suất năm (điểm cơ bản)',
-                  numeric: true,
-                  initial: installmentRate == 0 ? '' : '$installmentRate',
-                  onChanged: (value) =>
-                      installmentRate = int.tryParse(value) ?? 0,
-                ),
-              ],
               if (operation == Operation.transfer)
                 PaddedField(
                   label: 'Phí chuyển khoản',
@@ -2215,16 +2083,12 @@ class _EntryPageState extends ConsumerState<EntryPage> {
               ),
             const SizedBox(height: 12),
             FilledButton.icon(
-              onPressed: saving
-                  ? null
-                  : () => save(false, target, destination, card: isCard),
+              onPressed: saving ? null : () => save(false, target, destination),
               icon: const Icon(Icons.check),
               label: const Text('Lưu giao dịch'),
             ),
             TextButton(
-              onPressed: saving
-                  ? null
-                  : () => save(true, target, destination, card: isCard),
+              onPressed: saving ? null : () => save(true, target, destination),
               child: const Text('Lưu và thêm giao dịch'),
             ),
           ],
