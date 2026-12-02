@@ -247,3 +247,26 @@ test('opening batch rolls back on stale metadata, retries once, and pulls as one
     {kind:'payable',balance:'-1600000'},
   ]);
 });
+
+test('catalog tombstones sync to another device and reject resurrection or posting', async () => {
+  const email='catalog-'+randomUUID()+'@example.test';
+  const a=await session(email), b=await session(email);
+  const book=envelope('book',{id:randomUUID(),name:'Catalog',created_at:time});
+  const bid=book.data.id as string;
+  const unused=account(bid,'cash','Unused');
+  const cash=account(bid,'cash','Cash');
+  const income=account(bid,'income','Salary');
+  const cid=cash.data.id as string, iid=income.data.id as string, uid=unused.data.id as string;
+  const posting=post(bid,'income',100,cid,cid,iid);
+  assert.ok((await push(a.token,[book,unused,cash,income,posting])).every((r:Doc)=>r.status==='accepted'));
+  const deletion=envelope('account',{...unused.data,archived:1,icon:'__deleted__',revision:2},1);
+  assert.equal((await push(a.token,[deletion]))[0].status,'accepted');
+  assert.equal((await push(a.token,[deletion]))[0].status,'accepted');
+  const pulled=await (await request('/v1/sync/pull','GET',b.token)).json();
+  assert.ok(JSON.stringify(pulled.events).includes('__deleted__'));
+  assert.equal((await push(b.token,[envelope('account',{...unused.data,revision:3},2)]))[0].status,'invalid');
+  assert.equal((await push(b.token,[post(bid,'income',1,uid,uid,iid)]))[0].status,'invalid');
+  assert.equal((await push(a.token,[envelope('account',{...cash.data,archived:1,icon:'__deleted__',revision:2},1)]))[0].status,'invalid');
+  assert.equal((await push(a.token,[account(bid,'income','salary')]))[0].status,'invalid');
+  assert.equal((await push(a.token,[account(bid,'expense','Salary')]))[0].status,'accepted');
+});
