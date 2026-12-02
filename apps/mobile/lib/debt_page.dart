@@ -151,10 +151,13 @@ class _MoneyLine extends StatelessWidget {
       children: [
         Expanded(child: Text(label)),
         const SizedBox(width: 8),
-        Flexible(
-          child: AmountText(
-            amount,
-            style: const TextStyle(fontWeight: FontWeight.w700),
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: AmountText(
+              amount,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
           ),
         ),
       ],
@@ -260,8 +263,16 @@ class DebtsPage extends ConsumerWidget {
               ),
               if (accounts.isEmpty)
                 const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Text('Chưa có công nợ trong sổ này.'),
+                  padding: EdgeInsets.only(top: 14),
+                  child: Panel(
+                    child: Column(
+                      children: [
+                        Icon(Icons.handshake_outlined, size: 32),
+                        SizedBox(height: 12),
+                        Text('Chưa có công nợ trong sổ này.'),
+                      ],
+                    ),
+                  ),
                 ),
               for (final type in [
                 AccountKind.payable,
@@ -480,6 +491,11 @@ class _DebtDetailState extends ConsumerState<DebtDetail> {
                         if (details['statement_day'] case final int day)
                           Text('Ngày sao kê ${day.toString().padLeft(2, '0')}'),
                       ],
+                      if (due.isNotEmpty || terms != null) ...[
+                        const SizedBox(height: 8),
+                        const Divider(),
+                        const SizedBox(height: 4),
+                      ],
                       if (due.isNotEmpty) Text('Đáo hạn ${debtDateLabel(due)}'),
                       if (terms != null)
                         Text(
@@ -630,7 +646,15 @@ class _DebtDetailState extends ConsumerState<DebtDetail> {
                   const SectionLabel('Lịch thanh toán'),
                   for (final period in data.periods)
                     ExpansionTile(
-                      tilePadding: EdgeInsets.zero,
+                      tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+                      childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                      leading: Icon(
+                        period.overdue(today)
+                            ? Icons.event_busy_outlined
+                            : Icons.event_available_outlined,
+                        size: 20,
+                        color: period.overdue(today) ? red : green,
+                      ),
                       title: Text(debtDateLabel(period.due)),
                       subtitle: _MoneyLine(
                         period.status(today),
