@@ -18,7 +18,7 @@ const document = {
   servers:[{url:'https://moneyflow-api.trungtn87.workers.dev'}],
   paths:{
     '/health':{get:{summary:'Worker liveness',responses:{'200':response('OK','Status')}}},
-    '/ready':{get:{summary:'Database readiness',responses:{'200':response('Ready','Status'),'503':response('Unavailable','Error')}}},
+    '/ready':{get:{summary:'Database readiness',responses:{'200':response('Ready for sync protocol 2','Readiness'),'503':response('Unavailable','Error')}}},
     '/v1/auth/code':{post:{summary:'Request email sign-in code',requestBody:body('EmailRequest'),
       responses:{'202':response('Accepted','Status'),...common}}},
     '/v1/auth/session':{post:{summary:'Verify code and issue a revocable device token',requestBody:body('VerifyRequest'),
@@ -44,6 +44,9 @@ const document = {
       Mutation:schema(mutation),
       PushRequest:{...schema(pushRequest), properties:{
         mutations:{type:'array',minItems:1,maxItems:100,items:ref('Mutation')},
+      }},
+      Readiness:{type:'object',required:['status','syncProtocol'],properties:{
+        status:{type:'string',const:'ready'},syncProtocol:{type:'integer',const:2},
       }},
       Status:{type:'object',required:['status'],properties:{status:{type:'string'}}},
       Error:{type:'object',required:['error'],properties:{error:{type:'string'},requestId:{type:'string'}}},

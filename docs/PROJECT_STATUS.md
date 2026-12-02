@@ -76,6 +76,7 @@ Công nợ có màn hình danh sách, chi tiết, soạn điều khoản và ghi
 | Tải lại sau pull gián đoạn, khôi phục sổ mới và đối soát số tiền, công nợ | PASS · Kiểm thử Flutter với HTTP được mô phỏng |
 | PostgreSQL 17 cục bộ, revision cạnh tranh, retry, cách ly tài khoản, batch Công nợ | PASS · Bộ kiểm thử tích hợp REST và kiểm thử migration trên cơ sở dữ liệu riêng |
 | Migration 005 trên Neon QA hiện có | PASS · Nhánh dự phòng `qa-pre-sync-migration-005`. Trước và sau migration có 46 sự kiện, 28 giao dịch. Role QA gọi được hàm push, bị từ chối quyền đọc ledger và gọi hàm nội bộ. |
+| REST qua Worker HTTPS và Neon QA | PASS · Hai bài tích hợp dùng phiên QA, gồm retry, phân trang, đối soát số dư, xung đột, thu hồi phiên và batch Công nợ. |
 | Worker QA và OTP sai | PASS · `/ready` trả protocol 2, API yêu cầu phiên và từ chối mã OTP sai |
 | Android mới khôi phục từ Neon, OTP email thật, gián đoạn mạng giữa hai thiết bị và cài đè bằng khóa chính thức | NOT TESTED |
 | APK phát hành, kiểm tra bản đang cài và triển khai production | BLOCKED · Chờ nghiệm thu Android, phiên OTP thật và cấu hình ký trong môi trường Owner |

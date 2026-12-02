@@ -32,11 +32,11 @@
         "summary": "Database readiness",
         "responses": {
           "200": {
-            "description": "Ready",
+            "description": "Ready for sync protocol 2",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Status"
+                  "$ref": "#/components/schemas/Readiness"
                 }
               }
             }
@@ -2460,6 +2460,23 @@
           "mutations"
         ],
         "additionalProperties": false
+      },
+      "Readiness": {
+        "type": "object",
+        "required": [
+          "status",
+          "syncProtocol"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ready"
+          },
+          "syncProtocol": {
+            "type": "integer",
+            "const": 2
+          }
+        }
       },
       "Status": {
         "type": "object",
