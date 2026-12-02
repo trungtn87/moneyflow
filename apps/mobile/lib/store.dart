@@ -424,6 +424,37 @@ class MoneyStore extends GeneratedDatabase {
     });
   });
 
+  // Correct a mistaken opening without rewriting any historical ledger entry.
+  // It remains available as an archived account with a zero balance.
+  Future<void> cancelOpeningAndArchive(String id) => change(() async {
+    final current = (await rows('SELECT * FROM accounts WHERE id=?', [id])).single;
+    final type = AccountKind.values.byName(current['kind'] as String);
+    if ((!type.isMoney && type != AccountKind.asset) || current['icon'] == _deletedIcon) {
+      throw StateError('Không thể điều chỉnh mục này.');
+    }
+    final history = await rows(
+      'SELECT DISTINCT t.* FROM transactions t JOIN entries e ON e.transaction_id=t.id WHERE e.account_id=?',
+      [id],
+    );
+    if (history.length != 1 || history.single['operation'] != 'opening' ||
+        history.single['revision'] != 1 || history.single['reversal_of'] != null ||
+        history.single['source_id'] != id ||
+        (await rows('SELECT 1 FROM items WHERE id<>? AND instr(data,?)>0 LIMIT 1',
+          [id, jsonEncode(id)])).isNotEmpty) {
+      throw StateError('Chỉ áp dụng khi có duy nhất số dư đầu kỳ và không có liên kết.');
+    }
+    final balance = (await rows('SELECT COALESCE(SUM(debit-credit),0) AS balance FROM entries WHERE account_id=?', [id])).single['balance'] as int;
+    if (balance == 0) throw StateError('Số dư đã bằng 0.');
+    await _recordInput(type == AccountKind.asset ? Operation.revalue : Operation.adjustment,
+      -balance, id, note: 'Điều chỉnh số dư đầu kỳ nhập nhầm',
+      date: history.single['business_date'] as String);
+    final revision = current['revision'] as int;
+    await write('UPDATE accounts SET archived=1,revision=? WHERE id=?', [revision + 1, id]);
+    await enqueue('account', id, revision, {
+      ...current, 'archived': 1, 'revision': revision + 1,
+    });
+  });
+
   Future<String> addCategory(String book, AccountKind type, String name, {String icon = 'category'}) => change(() async {
     name = name.trim();
     if ((type != AccountKind.income && type != AccountKind.expense) ||
