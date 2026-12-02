@@ -1,11 +1,60 @@
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.util.Locale
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val releaseSigning = listOf(
+    "MONEYFLOW_KEYSTORE_FILE",
+    "MONEYFLOW_KEYSTORE_PASSWORD",
+    "MONEYFLOW_KEY_ALIAS",
+    "MONEYFLOW_KEY_PASSWORD",
+    "MONEYFLOW_RELEASE_CERT_SHA256",
+).associateWith { providers.environmentVariable(it).orNull }
+val keystorePath = releaseSigning["MONEYFLOW_KEYSTORE_FILE"]
+val releaseKeystore = keystorePath?.takeIf { it.isNotBlank() }?.let { file(it) }
+
+val verifyMoneyFlowReleaseSigning = tasks.register("verifyMoneyFlowReleaseSigning") {
+    doLast {
+        val missing = releaseSigning.filterValues { it.isNullOrBlank() }.keys
+        check(missing.isEmpty()) {
+            "Missing MoneyFlow release signing configuration: ${missing.joinToString()}"
+        }
+        val expected = releaseSigning.getValue("MONEYFLOW_RELEASE_CERT_SHA256")!!
+            .replace(":", "").lowercase(Locale.ROOT)
+        check(expected.matches(Regex("[0-9a-f]{64}"))) {
+            "MONEYFLOW_RELEASE_CERT_SHA256 must be a SHA-256 certificate fingerprint."
+        }
+        check(releaseKeystore != null && releaseKeystore.isFile) {
+            "MONEYFLOW_KEYSTORE_FILE must point to the approved release keystore."
+        }
+        val alias = releaseSigning.getValue("MONEYFLOW_KEY_ALIAS")!!
+        val store = KeyStore.getInstance(
+            releaseKeystore,
+            releaseSigning.getValue("MONEYFLOW_KEYSTORE_PASSWORD")!!.toCharArray(),
+        )
+        check(store.entryInstanceOf(alias, KeyStore.PrivateKeyEntry::class.java)) {
+            "MONEYFLOW_KEY_ALIAS must identify a private signing key."
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(store.getCertificate(alias).encoded)
+            .joinToString("") { "%02x".format(it) }
+        check(digest == expected) {
+            "The MoneyFlow signing certificate does not match the approved SHA-256 fingerprint."
+        }
+    }
+}
+
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(verifyMoneyFlowReleaseSigning)
+}
+
 android {
-    namespace = "vn.moneyflow.moneyflow"
+    namespace = "vn.tnt.moneyflow"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -17,7 +66,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "vn.moneyflow.moneyflow"
+        applicationId = "vn.tnt.moneyflow"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = maxOf(24, flutter.minSdkVersion)
@@ -40,19 +89,18 @@ android {
         versionName = flutter.versionName
     }
 
-    val uploadKeystore = providers.environmentVariable("MONEYFLOW_KEYSTORE_FILE").orNull
-    if (uploadKeystore != null) {
-        signingConfigs.create("moneyflowUpload") {
-            storeFile = file(uploadKeystore)
-            storePassword = providers.environmentVariable("MONEYFLOW_KEYSTORE_PASSWORD").get()
-            keyAlias = providers.environmentVariable("MONEYFLOW_KEY_ALIAS").get()
-            keyPassword = providers.environmentVariable("MONEYFLOW_KEY_PASSWORD").get()
+    if (releaseKeystore != null) {
+        signingConfigs.create("moneyflowRelease") {
+            storeFile = releaseKeystore
+            storePassword = releaseSigning["MONEYFLOW_KEYSTORE_PASSWORD"]
+            keyAlias = releaseSigning["MONEYFLOW_KEY_ALIAS"]
+            keyPassword = releaseSigning["MONEYFLOW_KEY_PASSWORD"]
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.findByName("moneyflowUpload")
+            signingConfig = signingConfigs.findByName("moneyflowRelease")
         }
     }
 }
