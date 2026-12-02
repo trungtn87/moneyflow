@@ -178,6 +178,8 @@ class PlanningPage extends ConsumerWidget {
                       for (final asset in assets.where((a) => a['archived'] == 0))
                         AccountTile(
                           asset,
+                          showBook: workspace.books.length > 1,
+                          menu: accountMenu(context, ref, workspace, asset),
                           onTap: () =>
                               showAccount(context, ref, workspace, asset),
                         ),
@@ -189,7 +191,7 @@ class PlanningPage extends ConsumerWidget {
                   title: const Text('Tài sản đã ẩn'),
                   children: [
                     for (final asset in assets.where((a) => a['archived'] == 1))
-                      AccountTile(asset, onTap: () => showAccount(context, ref, workspace, asset)),
+                      AccountTile(asset, menu: accountMenu(context, ref, workspace, asset), onTap: () => showAccount(context, ref, workspace, asset)),
                   ],
                 ),
             ],
