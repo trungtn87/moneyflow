@@ -310,7 +310,7 @@ class SyncService {
   }
 
   Future<void> signOut() async {
-    if (await store.pendingCount() > 0) {
+    if (await store.pendingCount() > 0 || (await conflicts()).isNotEmpty) {
       throw StateError('Còn dữ liệu chưa đồng bộ. Hãy đồng bộ trước khi đăng xuất.');
     }
     signingOut = true;
