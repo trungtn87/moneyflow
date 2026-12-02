@@ -967,7 +967,8 @@ class _DebtFormState extends ConsumerState<DebtForm> {
     }
     final day = loanDay(start);
     final suggested = loanDate(anchoredLoanDay(day, months, day.day));
-    firstDue = validBusinessDate(due) &&
+    firstDue =
+        validBusinessDate(due) &&
             due.compareTo(start) > 0 &&
             due.compareTo(suggested) < 0
         ? due
@@ -1346,6 +1347,11 @@ class _DebtFormState extends ConsumerState<DebtForm> {
             'Ngày thanh toán đầu tiên',
             firstDue,
             (value) => setState(() {
+              if (anchor == null ||
+                  (validBusinessDate(firstDue) &&
+                      anchor == loanDay(firstDue).day)) {
+                anchor = null;
+              }
               firstDue = value;
               firstDueManuallySelected = true;
             }),
@@ -1360,6 +1366,19 @@ class _DebtFormState extends ConsumerState<DebtForm> {
                   months = value;
                   suggestFirstDue();
                 });
+              }
+            },
+          ),
+          SelectField<int>(
+            label: 'Ngày trả định kỳ',
+            value: anchor ?? 0,
+            options: [
+              (0, 'Theo ngày thanh toán đầu tiên'),
+              for (var day = 1; day <= 31; day++) (day, 'Ngày $day'),
+            ],
+            onChanged: (value) {
+              if (value != null) {
+                setState(() => anchor = value == 0 ? null : value);
               }
             },
           ),
@@ -1445,12 +1464,6 @@ class _DebtFormState extends ConsumerState<DebtForm> {
                 onChanged: (value) {
                   if (value != null) setState(() => flat = value);
                 },
-              ),
-              SelectField<int>(
-                label: 'Ngày neo thanh toán',
-                value: anchor,
-                options: [for (var day = 1; day <= 31; day++) (day, '$day')],
-                onChanged: (value) => setState(() => anchor = value),
               ),
               for (final day in customDates)
                 ListTile(
