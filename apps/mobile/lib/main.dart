@@ -290,6 +290,23 @@ class _MoneyFlowState extends ConsumerState<MoneyFlow> {
           ),
           iconColor: scheme.onSurfaceVariant,
         ),
+        switchTheme: SwitchThemeData(
+          thumbColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? scheme.onPrimary
+                : scheme.onSurfaceVariant,
+          ),
+          trackColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? primary
+                : scheme.surface,
+          ),
+          trackOutlineColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? primary
+                : scheme.outline,
+          ),
+        ),
         dividerTheme: DividerThemeData(color: outline, thickness: 1),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
@@ -632,7 +649,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
           )
           .toList();
       final blocks = <String, List<Widget>>{
-        'net': [_NetWorth(summary: summary), const SizedBox(height: 12)],
+        'net': [_NetWorth(summary: summary), const SizedBox(height: 8)],
         'balances': [
           Panel(
             child: Column(
@@ -701,7 +718,12 @@ class _DashboardState extends ConsumerState<Dashboard> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               child: Column(
                 children: [
-                  for (final account in accounts.take(4)) AccountTile(account),
+                  for (final account in accounts.take(4))
+                    AccountTile(
+                      account,
+                      showBook: workspace.books.length > 1,
+                      onTap: () => showAccount(context, ref, workspace, account),
+                    ),
                 ],
               ),
             ),
@@ -769,11 +791,6 @@ class _DashboardState extends ConsumerState<Dashboard> {
               ),
             ],
           ),
-          TextButton.icon(
-            onPressed: () => context.go('/reports'),
-            icon: const Icon(Icons.bar_chart_rounded),
-            label: const Text('Báo cáo'),
-          ),
           for (final (id, visible)
               in ref.watch(dashboardLayoutProvider).value ??
                   defaultDashboardLayout)
@@ -789,7 +806,7 @@ class _NetWorth extends StatelessWidget {
   final FinancialSummary summary;
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(22, 23, 22, 24),
+    padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
       gradient: const LinearGradient(
         begin: Alignment.topLeft,
@@ -929,9 +946,10 @@ IconData kindIcon(AccountKind type) => switch (type) {
 };
 
 class AccountTile extends StatelessWidget {
-  const AccountTile(this.account, {super.key, this.onTap});
+  const AccountTile(this.account, {super.key, this.onTap, this.showBook = false});
   final DataRowMap account;
   final VoidCallback? onTap;
+  final bool showBook;
   @override
   Widget build(BuildContext context) {
     final type = kind(account);
@@ -945,6 +963,7 @@ class AccountTile extends StatelessWidget {
     );
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 5),
+      dense: true,
       onTap: onTap,
       leading: CircleAvatar(
         backgroundColor: tint.withValues(alpha: 0.13),
@@ -958,7 +977,7 @@ class AccountTile extends StatelessWidget {
       subtitle: Text(
         account['archived'] == 1
             ? 'Đã lưu trữ'
-            : '${type.label} · ${account['book_name']}',
+            : showBook ? '${type.label} · ${account['book_name']}' : type.label,
       ),
       trailing: AmountText(
         balance,
@@ -1027,14 +1046,14 @@ class AccountsPage extends ConsumerWidget {
               child: Column(
                 children: [
                   for (final account in accounts.where(
-                    (a) => type == null || kind(a) == type,
+                    (a) => a['archived'] == 0 && (type == null || kind(a) == type),
                   ))
                     AccountTile(
                       account,
                       onTap: () =>
                           showAccount(context, ref, workspace, account),
                     ),
-                  if (!accounts.any((a) => type == null || kind(a) == type))
+                  if (!accounts.any((a) => a['archived'] == 0 && (type == null || kind(a) == type)))
                     const Padding(
                       padding: EdgeInsets.all(12),
                       child: Text('Chưa có mục nào.'),
@@ -1043,6 +1062,14 @@ class AccountsPage extends ConsumerWidget {
               ),
             ),
           ],
+          if (accounts.any((a) => a['archived'] == 1))
+            ExpansionTile(
+              title: const Text('Nguồn tiền đã ẩn'),
+              children: [
+                for (final account in accounts.where((a) => a['archived'] == 1))
+                  AccountTile(account, onTap: () => showAccount(context, ref, workspace, account)),
+              ],
+            ),
         ],
       );
     },
@@ -1079,9 +1106,9 @@ Future<void> editAccountDialog(
       rowId(workspace.books.first);
   var type = existing == null ? choices.first : kind(existing);
   var name = existing?['name'] as String? ?? '';
-  var color = existing?['color'] as String? ?? '#16805D';
+  final color = existing?['color'] as String? ?? '#16805D';
   var archived = existing?['archived'] == 1;
-  var position = existing?['position'] as int? ?? 0;
+  final position = existing?['position'] as int? ?? 0;
   var initial = 0;
   var stateError = '';
   var saving = false;
@@ -1228,33 +1255,13 @@ Future<void> editAccountDialog(
                   initial: note,
                   onChanged: (v) => note = v.trim(),
                 ),
-              if (!debts)
-                SelectField<String>(
-                  label: 'Màu',
-                  value: color,
-                  options: const [
-                    ('#16805D', 'Xanh lá'),
-                    ('#2563EB', 'Xanh dương'),
-                    ('#DC2626', 'Đỏ'),
-                    ('#7C3AED', 'Tím'),
-                    ('#A16207', 'Nâu'),
-                  ],
-                  onChanged: (v) => set(() => color = v!),
-                ),
-              if (existing != null) ...[
-                PaddedField(
-                  label: 'Thứ tự',
-                  initial: '$position',
-                  numeric: true,
-                  onChanged: (v) => position = int.tryParse(v) ?? 0,
-                ),
+              if (existing != null)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Lưu trữ'),
+                  title: const Text('Ẩn khỏi danh sách'),
                   value: archived,
                   onChanged: (v) => set(() => archived = v),
                 ),
-              ],
               if (stateError.isNotEmpty)
                 Text(stateError, style: const TextStyle(color: red)),
             ],
@@ -1421,7 +1428,30 @@ Future<void> showAccount(
                 icon: const Icon(Icons.edit_outlined),
                 label: const Text('Chỉnh sửa'),
               ),
-              if (accountKind.isFunding)
+              OutlinedButton.icon(
+                icon: Icon(account['archived'] == 1 ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                label: Text(account['archived'] == 1 ? 'Hiện lại' : 'Ẩn'),
+                onPressed: () async {
+                  try {
+                    await store.editAccount(
+                      rowId(account), rowName(account),
+                      archived: account['archived'] != 1,
+                      position: account['position'] as int,
+                      color: account['color'] as String,
+                      icon: account['icon'] as String,
+                      expectedRevision: account['revision'] as int,
+                    );
+                    if (sheet.mounted) Navigator.pop(sheet);
+                  } catch (_) {
+                    if (sheet.mounted) {
+                      ScaffoldMessenger.of(sheet).showSnackBar(
+                        const SnackBar(content: Text('Không thể thay đổi trạng thái. Thử lại.')),
+                      );
+                    }
+                  }
+                },
+              ),
+              if (accountKind.isFunding && account['archived'] == 0)
                 OutlinedButton(
                   onPressed: () {
                     Navigator.pop(sheet);
@@ -1431,7 +1461,7 @@ Future<void> showAccount(
                   },
                   child: const Text('Điều chỉnh số dư'),
                 ),
-              if (accountKind == AccountKind.asset)
+              if (accountKind == AccountKind.asset && account['archived'] == 0)
                 OutlinedButton(
                   onPressed: () {
                     Navigator.pop(sheet);
@@ -1446,6 +1476,7 @@ Future<void> showAccount(
           Wrap(
             spacing: 6,
             children: [
+              if (account['archived'] == 0)
               for (final (operation, label) in switch (accountKind) {
                 AccountKind.payable => [
                   (Operation.borrow, 'Ghi vay'),
@@ -1486,12 +1517,14 @@ Future<void> showAccount(
                 );
                 return Column(
                   children: [
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Số lượng hiện tại'),
-                      trailing: Text(formatAssetUnits(opening + delta)),
-                    ),
-                    _BalanceLine('Lãi lỗ đã thực hiện', gain),
+                    if (opening != 0 || delta != 0)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Số lượng hiện tại'),
+                        trailing: Text(formatAssetUnits(opening + delta)),
+                      ),
+                    if (gain != 0)
+                      _BalanceLine('Lãi lỗ đã thực hiện', gain),
                   ],
                 );
               },
@@ -1881,6 +1914,7 @@ class _EntryPageState extends ConsumerState<EntryPage> {
               onChanged: (v) => setState(() {
                 loaded = true;
                 operation = v!;
+                category = null;
                 counterpart = null;
                 fee = 0;
                 cost = null;
@@ -1892,7 +1926,7 @@ class _EntryPageState extends ConsumerState<EntryPage> {
               value: target,
               options: [
                 for (final a in sources)
-                  (rowId(a), '${rowName(a)} · ${a['book_name']}'),
+                  (rowId(a), workspace.books.length > 1 ? '${rowName(a)} · ${a['book_name']}' : rowName(a)),
               ],
               onChanged: (v) => setState(() {
                 loaded = true;
@@ -1915,7 +1949,7 @@ class _EntryPageState extends ConsumerState<EntryPage> {
                 value: destination,
                 options: [
                   for (final a in others)
-                    (rowId(a), '${rowName(a)} · ${a['book_name']}'),
+                    (rowId(a), workspace.books.length > 1 ? '${rowName(a)} · ${a['book_name']}' : rowName(a)),
                 ],
                 onChanged: (v) => setState(() => counterpart = v),
               ),
@@ -1937,7 +1971,10 @@ class _EntryPageState extends ConsumerState<EntryPage> {
                 spacing: 6,
                 runSpacing: 2,
                 children: [
-                  for (final (label, icon) in categoryOptions)
+                  for (final (label, icon) in categoryOptions.where(
+                    (item) => item.$1 == 'Khác' ||
+                      (operation == Operation.income ? item.$1 == 'Lương' : item.$1 != 'Lương'),
+                  ))
                     ChoiceChip(
                       label: Text(label),
                       avatar: Icon(icon, size: 17),
