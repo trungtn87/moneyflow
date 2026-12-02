@@ -515,7 +515,7 @@ class MoneyStore extends GeneratedDatabase {
   Future<String> _system(String book, String name, AccountKind kind) async {
     if (kind == AccountKind.income || kind == AccountKind.expense) {
       final named = (await rows(
-        'SELECT id FROM accounts WHERE book_id=? AND kind=? AND name=? AND icon<>? ORDER BY id',
+        'SELECT id FROM accounts WHERE book_id=? AND kind=? AND lower(name)=lower(?) AND icon<>? ORDER BY id',
         [book, kind.name, name, _deletedIcon],
       )).firstOrNull;
       if (named != null) return named['id'] as String;
