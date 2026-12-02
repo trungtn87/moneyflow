@@ -13,17 +13,16 @@ if [[ $1 != --first-release ]]; then
 fi
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
 : "${sdk:?Set ANDROID_HOME to the Android SDK directory}"
-: "${MONEYFLOW_RELEASE_CERT_SHA256:?Set the approved certificate SHA-256 from the approved release record}"
 aapt2="$sdk/build-tools/36.0.0/aapt2"
 apksigner="$sdk/build-tools/36.0.0/apksigner"
-expected_cert=${MONEYFLOW_RELEASE_CERT_SHA256//:/}
-expected_cert=${expected_cert,,}
+cd "$(dirname "$0")/../apps/mobile"
+expected_cert=$(<android/release-signer.sha256)
 if [[ ! $expected_cert =~ ^[0-9a-f]{64}$ ]]; then
-  echo "MONEYFLOW_RELEASE_CERT_SHA256 must be a SHA-256 certificate fingerprint." >&2
+  echo "android/release-signer.sha256 must contain the approved SHA-256 fingerprint." >&2
   exit 1
 fi
+export MONEYFLOW_RELEASE_CERT_SHA256="$expected_cert"
 
-cd "$(dirname "$0")/../apps/mobile"
 apk=build/app/outputs/flutter-apk/app-release.apk
 if [[ $previous == "$(realpath -m "$apk")" ]]; then
   echo "Keep the previously distributed APK outside the build output directory." >&2
