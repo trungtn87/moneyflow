@@ -12,6 +12,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import 'device.dart';
+import 'categories.dart';
 import 'debt_page.dart';
 import 'dashboard_layout.dart';
 import 'finance.dart';
@@ -138,6 +139,7 @@ GoRouter newRouter() => GoRouter(
       },
     ),
     GoRoute(path: '/settings', builder: (_, _) => const SettingsPage()),
+    GoRoute(path: '/categories', builder: (_, _) => const CategoriesPage()),
     GoRoute(
       path: '/planning/:area',
       redirect: (_, state) {
@@ -1157,6 +1159,7 @@ Future<void> editAccountDialog(
     context: context,
     builder: (dialog) => StatefulBuilder(
       builder: (context, set) => AlertDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
         title: Text(
           existing == null
               ? (assets
@@ -1399,11 +1402,19 @@ Future<void> showAccount(
     useSafeArea: true,
     isScrollControlled: true,
     builder: (sheet) => FractionallySizedBox(
-      heightFactor: 0.78,
+      heightFactor: 0.68,
       child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          AccountTile(account),
+          Center(child: Icon(kindIcon(accountKind), size: 36, color: green)),
+          Center(child: Text(rowName(account), style: Theme.of(sheet).textTheme.titleLarge)),
+          Center(child: Text(accountKind == AccountKind.asset ? (detail?['asset_type'] as String? ?? 'Tài sản') : accountKind.label)),
+          const SizedBox(height: 6),
+          Center(child: AmountText(
+            (account['balance'] as int) * (accountKind.isCredit ? -1 : 1),
+            style: Theme.of(sheet).textTheme.headlineSmall,
+          )),
+          if (account['archived'] == 1) const Center(child: Text('Đã ẩn')),
           if (detail != null) ...[
             if ((detail['due'] as String? ?? '').isNotEmpty)
               ListTile(
@@ -1438,45 +1449,55 @@ Future<void> showAccount(
           Wrap(
             spacing: 6,
             children: [
-              OutlinedButton.icon(
-                onPressed: () {
-                  Navigator.pop(sheet);
-                  editAccountDialog(
-                    context,
-                    ref,
-                    workspace,
-                    existing: account,
-                    assets: accountKind == AccountKind.asset,
-                    debts:
-                        accountKind == AccountKind.payable ||
-                        accountKind == AccountKind.receivable,
-                  );
-                },
-                icon: const Icon(Icons.edit_outlined),
-                label: const Text('Chỉnh sửa'),
-              ),
-              OutlinedButton.icon(
-                icon: Icon(account['archived'] == 1 ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                label: Text(account['archived'] == 1 ? 'Hiện lại' : 'Ẩn'),
-                onPressed: () async {
-                  try {
-                    await store.editAccount(
-                      rowId(account), rowName(account),
-                      archived: account['archived'] != 1,
-                      position: account['position'] as int,
-                      color: account['color'] as String,
-                      icon: account['icon'] as String,
-                      expectedRevision: account['revision'] as int,
+              PopupMenuButton<String>(
+                tooltip: 'Quản lý',
+                onSelected: (action) async {
+                  if (action == 'edit') {
+                    Navigator.pop(sheet);
+                    await editAccountDialog(context, ref, workspace, existing: account, assets: accountKind == AccountKind.asset);
+                    return;
+                  }
+                  if (action == 'delete') {
+                    final yes = await showDialog<bool>(
+                      context: sheet,
+                      builder: (confirmation) => AlertDialog(
+                        title: const Text('Xóa mục này?'),
+                        content: const Text('Chỉ xóa khi chưa có giao dịch hoặc liên kết. Mục đã sử dụng có thể ẩn.'),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(confirmation, false), child: const Text('Hủy')),
+                          FilledButton(onPressed: () => Navigator.pop(confirmation, true), child: const Text('Xóa')),
+                        ],
+                      ),
                     );
-                    if (sheet.mounted) Navigator.pop(sheet);
-                  } catch (_) {
-                    if (sheet.mounted) {
-                      ScaffoldMessenger.of(sheet).showSnackBar(
-                        const SnackBar(content: Text('Không thể thay đổi trạng thái. Thử lại.')),
+                    if (yes != true || !sheet.mounted) return;
+                  }
+                  try {
+                    if (action == 'delete') {
+                      await store.deleteAccount(rowId(account));
+                    } else {
+                      await store.editAccount(
+                        rowId(account), rowName(account),
+                        archived: account['archived'] != 1,
+                        position: account['position'] as int,
+                        color: account['color'] as String,
+                        icon: account['icon'] as String,
+                        expectedRevision: account['revision'] as int,
                       );
                     }
+                    if (sheet.mounted) Navigator.pop(sheet);
+                  } catch (e) {
+                    if (sheet.mounted) ScaffoldMessenger.of(sheet).showSnackBar(SnackBar(
+                      content: Text(e is StateError ? e.message : 'Không thể thay đổi. Thử lại.'),
+                    ));
                   }
                 },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'edit', child: Text('Chỉnh sửa')),
+                  PopupMenuItem(value: 'archive', child: Text(account['archived'] == 1 ? 'Hiện lại' : 'Ẩn')),
+                  if (accountKind.isMoney || accountKind == AccountKind.asset)
+                    const PopupMenuItem(value: 'delete', child: Text('Xóa')),
+                ],
+                icon: const Icon(Icons.more_vert),
               ),
               if (accountKind.isFunding && account['archived'] == 0)
                 OutlinedButton(
@@ -1650,16 +1671,6 @@ class EntryPage extends ConsumerStatefulWidget {
   ConsumerState<EntryPage> createState() => _EntryPageState();
 }
 
-const categoryOptions = [
-  ('Ăn uống', Icons.restaurant_outlined),
-  ('Di chuyển', Icons.directions_car_outlined),
-  ('Nhà cửa', Icons.home_outlined),
-  ('Mua sắm', Icons.shopping_bag_outlined),
-  ('Sức khỏe', Icons.health_and_safety_outlined),
-  ('Lương', Icons.badge_outlined),
-  ('Khác', Icons.label_outline),
-];
-
 bool sourceMatches(Operation operation, AccountKind type) =>
     switch (operation) {
       Operation.expense ||
@@ -1759,7 +1770,7 @@ class _EntryPageState extends ConsumerState<EntryPage> {
     loaded = true;
   }
 
-  Future<void> save(bool again, String? selected, String? destination) async {
+  Future<void> save(bool again, String? selected, String? destination, String selectedCategory) async {
     loaded = true;
     final value = int.tryParse(amount.text.replaceAll('.', ''));
     if (selected == null ||
@@ -1791,7 +1802,7 @@ class _EntryPageState extends ConsumerState<EntryPage> {
         value,
         selected,
         counterpart: destination,
-        category: category ?? 'Khác',
+        category: selectedCategory,
         date: date,
         note: note,
         businessTime: businessTime,
@@ -1810,7 +1821,7 @@ class _EntryPageState extends ConsumerState<EntryPage> {
         store
             .setSetting(
               'last_entry_${operation.name}',
-              '$selected|${category ?? 'Khác'}',
+              '$selected|$selectedCategory',
             )
             .catchError((Object _) {}),
       );
@@ -1867,7 +1878,7 @@ class _EntryPageState extends ConsumerState<EntryPage> {
             .toList();
         final selected =
             sources.where((a) => a['id'] == source).firstOrNull ??
-            sources.firstOrNull;
+            (widget.initialSource != null && source == widget.initialSource ? null : sources.firstOrNull);
         final target = selected == null ? null : rowId(selected);
         final others = available
             .where(
@@ -1883,8 +1894,15 @@ class _EntryPageState extends ConsumerState<EntryPage> {
                 .where((a) => a['id'] == counterpart)
                 .map(rowId)
                 .firstOrNull ??
-            others.map(rowId).firstOrNull;
-        Future<void> submit(bool again) => save(again, target, destination);
+            (widget.initialCounterpart != null && counterpart == widget.initialCounterpart ? null : others.map(rowId).firstOrNull);
+        final categoryBook = selected?['book_id'] as String?;
+        final categoryType = operation == Operation.income ? AccountKind.income : AccountKind.expense;
+        final choices = userCategories(workspace, categoryBook, categoryType)
+            .where((row) => row['archived'] == 0).toList();
+        final originalRefundCategory = operation == Operation.refund ? widget.initialCategory : null;
+        final selectedCategory = originalRefundCategory ??
+            (choices.any((row) => rowName(row) == category) ? category! : 'Khác');
+        Future<void> submit(bool again) => save(again, target, destination, selectedCategory);
         final frequent = <String, DataRowMap>{};
         for (final tx in workspace.transactions.where(
           (tx) =>
@@ -2004,36 +2022,41 @@ class _EntryPageState extends ConsumerState<EntryPage> {
                 spacing: 6,
                 runSpacing: 2,
                 children: [
-                  for (final (label, icon) in categoryOptions.where(
-                    (item) => item.$1 == 'Khác' ||
-                      (operation == Operation.income ? item.$1 == 'Lương' : item.$1 != 'Lương'),
-                  ))
+                  if (originalRefundCategory != null)
+                    Chip(label: Text(originalRefundCategory))
+                  else ...[
                     ChoiceChip(
-                      label: Text(label),
-                      avatar: Icon(icon, size: 17),
-                      selected: label == (category ?? 'Khác'),
-                      onSelected: (_) => setState(() {
-                        loaded = true;
-                        category = label;
-                      }),
+                      label: const Text('Khác'),
+                      selected: selectedCategory == 'Khác',
+                      onSelected: (_) => setState(() => category = 'Khác'),
                     ),
-                  if (category != null &&
-                      !categoryOptions.any((e) => e.$1 == category))
-                    Chip(label: Text(category!)),
-                  ActionChip(
-                    avatar: const Icon(Icons.add, size: 16),
-                    label: const Text('Danh mục'),
-                    onPressed: () async {
-                      final label = await textDialog(
-                        context,
-                        'Danh mục tùy chỉnh',
-                        'Tên danh mục',
-                      );
-                      if (mounted && label != null) {
-                        setState(() => category = label);
-                      }
-                    },
-                  ),
+                    for (final row in choices)
+                      ChoiceChip(
+                        label: Text(rowName(row)),
+                        avatar: Icon(categoryIcon(row['icon'] as String?), size: 17),
+                        selected: rowName(row) == selectedCategory,
+                        onSelected: (_) => setState(() {
+                          loaded = true;
+                          category = rowName(row);
+                        }),
+                      ),
+                    ActionChip(
+                      avatar: const Icon(Icons.add, size: 16),
+                      label: const Text('Danh mục'),
+                      onPressed: categoryBook == null ? null : () async {
+                        final label = await textDialog(context, 'Thêm danh mục', 'Tên danh mục');
+                        if (!mounted || label == null) return;
+                        try {
+                          await ref.read(storeProvider).addCategory(categoryBook, categoryType, label);
+                          if (mounted) setState(() => category = label.trim());
+                        } catch (e) {
+                          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                            content: Text(e is StateError ? e.message : 'Không thể lưu danh mục.'),
+                          ));
+                        }
+                      },
+                    ),
+                  ],
                 ],
               ),
             ],
