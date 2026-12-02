@@ -139,8 +139,9 @@ GoRouter newRouter() => GoRouter(
     GoRoute(path: '/settings', builder: (_, _) => const SettingsPage()),
     GoRoute(
       path: '/planning/:area',
-      redirect: (_, state) =>
-          state.pathParameters['area'] == 'asset' ? null : '/',
+      redirect: (_, state) {
+        return state.pathParameters['area'] == 'asset' ? null : '/';
+      },
       builder: (_, _) => const PlanningPage(area: 'asset'),
     ),
     GoRoute(path: '/history', builder: (_, _) => const HistoryPage()),
@@ -1821,6 +1822,7 @@ class _EntryPageState extends ConsumerState<EntryPage> {
                 .map(rowId)
                 .firstOrNull ??
             others.map(rowId).firstOrNull;
+        Future<void> submit(bool again) => save(again, target, destination);
         final frequent = <String, DataRowMap>{};
         for (final tx in workspace.transactions.where(
           (tx) =>
@@ -1861,9 +1863,9 @@ class _EntryPageState extends ConsumerState<EntryPage> {
                   counterText: '',
                   border: InputBorder.none,
                 ),
-                onSubmitted: (_) => saving
-                    ? null
-                    : save(false, target, destination),
+                onSubmitted: (_) {
+                  if (!saving) unawaited(submit(false));
+                },
               ),
             ),
             const SizedBox(height: 12),
@@ -2083,12 +2085,12 @@ class _EntryPageState extends ConsumerState<EntryPage> {
               ),
             const SizedBox(height: 12),
             FilledButton.icon(
-              onPressed: saving ? null : () => save(false, target, destination),
+              onPressed: saving ? null : () => submit(false),
               icon: const Icon(Icons.check),
               label: const Text('Lưu giao dịch'),
             ),
             TextButton(
-              onPressed: saving ? null : () => save(true, target, destination),
+              onPressed: saving ? null : () => submit(true),
               child: const Text('Lưu và thêm giao dịch'),
             ),
           ],
