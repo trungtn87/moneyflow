@@ -93,11 +93,7 @@ void main() {
       '2027-03-15',
       '2027-06-15',
     ]);
-    expect(periods.map((p) => p.total), [
-      4275000,
-      4275000,
-      184275000,
-    ]);
+    expect(periods.map((p) => p.total), [4275000, 4275000, 184275000]);
     // Legacy contracts can have a different stored anchor. Their first
     // full quarter must not be divided by an artificially long period.
     expect(schedule(1).first.interest, 4275000);
