@@ -595,19 +595,19 @@ class SettingsPage extends ConsumerWidget {
               title: const Text('Giao diện'),
               children: [
                 SelectField<ThemeMode>(
-            label: 'Chế độ hiển thị',
-            value: ref.watch(themeProvider),
-            options: const [
-              (ThemeMode.system, 'Theo hệ thống'),
-              (ThemeMode.light, 'Sáng'),
-              (ThemeMode.dark, 'Tối'),
-            ],
-            onChanged: (mode) {
-              if (mode == null) return;
-              ref.read(themeProvider.notifier).select(mode);
-              unawaited(store.setSetting('theme', mode.name));
-            },
-          ),
+                  label: 'Chế độ hiển thị',
+                  value: ref.watch(themeProvider),
+                  options: const [
+                    (ThemeMode.system, 'Theo hệ thống'),
+                    (ThemeMode.light, 'Sáng'),
+                    (ThemeMode.dark, 'Tối'),
+                  ],
+                  onChanged: (mode) {
+                    if (mode == null) return;
+                    ref.read(themeProvider.notifier).select(mode);
+                    unawaited(store.setSetting('theme', mode.name));
+                  },
+                ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.space_dashboard_outlined),
