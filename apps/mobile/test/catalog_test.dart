@@ -28,6 +28,25 @@ void main() {
     expect(await restored.restoreEvents(events), 0);
   });
 
+  test('mistaken opening is corrected by a new posting and archived', () async {
+    final store = MoneyStore.memory();
+    final restored = MoneyStore.memory();
+    addTearDown(store.close);
+    addTearDown(restored.close);
+    await store.addBook('Personal');
+    final book = (await store.books()).single['id'] as String;
+    final asset = await store.addAccount(book, 'Mistake', AccountKind.asset, initial: 10000000);
+    await store.cancelOpeningAndArchive(asset);
+    final row = (await store.accounts()).singleWhere((row) => row['id'] == asset);
+    expect(row['archived'], 1);
+    expect(row['balance'], 0);
+    expect((await store.transactions(category: asset)).length, 2);
+    await expectLater(store.cancelOpeningAndArchive(asset), throwsStateError);
+    await restored.restoreEvents(await store.backupEvents());
+    expect(FinancialSummary(await restored.totals()).netWorth, 0);
+    expect((await restored.accounts()).singleWhere((row) => row['id'] == asset)['archived'], 1);
+  });
+
   test('category catalog separates direction and preserves posted history', () async {
     final store = MoneyStore.memory();
     final restored = MoneyStore.memory();
