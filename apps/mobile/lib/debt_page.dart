@@ -489,7 +489,7 @@ class _DebtDetailState extends ConsumerState<DebtDetail> {
                         Text(
                           'Kỳ lãi còn phải trả · ${debtDateLabel(nextInterest.due)}',
                         ),
-                        _MoneyLine('Tiền lãi kỳ', nextInterest.interestLeft),
+                        _MoneyLine('Lãi kỳ dự kiến', nextInterest.interestLeft),
                       ],
                       if (firstOpen != null && terms != null)
                         _MoneyLine(
@@ -959,21 +959,6 @@ class _DebtFormState extends ConsumerState<DebtForm> {
   String? error;
 
   bool get scheduled => type != AccountKind.card && mode != LoanMode.flexible;
-  bool firstDueManuallySelected = false;
-
-  void suggestFirstDue() {
-    if (widget.account != null || firstDueManuallySelected || !scheduled) {
-      return;
-    }
-    final day = loanDay(start);
-    final suggested = loanDate(anchoredLoanDay(day, months, day.day));
-    firstDue =
-        validBusinessDate(due) &&
-            due.compareTo(start) > 0 &&
-            due.compareTo(suggested) < 0
-        ? due
-        : suggested;
-  }
 
   String? get scheduleDateError {
     if (!scheduled) return null;
@@ -1269,12 +1254,7 @@ class _DebtFormState extends ConsumerState<DebtForm> {
                 (type, type.label),
             ],
             onChanged: (value) {
-              if (value != null) {
-                setState(() {
-                  type = value;
-                  suggestFirstDue();
-                });
-              }
+              if (value != null) setState(() => type = value);
             },
           ),
         ],
@@ -1315,31 +1295,20 @@ class _DebtFormState extends ConsumerState<DebtForm> {
             onChanged: widget.extend
                 ? (_) {}
                 : (value) {
-                    if (value != null) {
-                      setState(() {
-                        mode = value;
-                        suggestFirstDue();
-                      });
-                    }
+                    if (value != null) setState(() => mode = value);
                   },
           ),
         if (!widget.extend && (widget.account == null || scheduled))
           _DateField(
             scheduled ? 'Bắt đầu tính lãi' : 'Ngày bắt đầu',
             start,
-            (value) => setState(() {
-              start = value;
-              suggestFirstDue();
-            }),
+            (value) => setState(() => start = value),
           ),
         if (widget.extend) Text('Bắt đầu gia hạn · ${debtDateLabel(start)}'),
         _DateField(
           type == AccountKind.card ? 'Hạn thanh toán sao kê' : 'Ngày đáo hạn',
           due,
-          (value) => setState(() {
-            due = value;
-            suggestFirstDue();
-          }),
+          (value) => setState(() => due = value),
           optional: !scheduled,
         ),
         if (scheduled) ...[
@@ -1353,7 +1322,6 @@ class _DebtFormState extends ConsumerState<DebtForm> {
                 anchor = null;
               }
               firstDue = value;
-              firstDueManuallySelected = true;
             }),
           ),
           SelectField(
@@ -1361,25 +1329,7 @@ class _DebtFormState extends ConsumerState<DebtForm> {
             value: months,
             options: const [(1, 'Tháng'), (3, 'Quý'), (12, 'Năm')],
             onChanged: (value) {
-              if (value != null) {
-                setState(() {
-                  months = value;
-                  suggestFirstDue();
-                });
-              }
-            },
-          ),
-          SelectField<int>(
-            label: 'Ngày trả định kỳ',
-            value: anchor ?? 0,
-            options: [
-              (0, 'Theo ngày thanh toán đầu tiên'),
-              for (var day = 1; day <= 31; day++) (day, 'Ngày $day'),
-            ],
-            onChanged: (value) {
-              if (value != null) {
-                setState(() => anchor = value == 0 ? null : value);
-              }
+              if (value != null) setState(() => months = value);
             },
           ),
           SelectField(
@@ -1394,10 +1344,9 @@ class _DebtFormState extends ConsumerState<DebtForm> {
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Tính %/năm từ tiền lãi của một kỳ'),
+            title: const Text('Ước tính lãi suất từ số tiền lãi đã biết'),
             value: infer,
             onChanged: (value) => setState(() {
-              if (!value && estimate != null) rate.text = _rateLabel(estimate);
               infer = value;
             }),
           ),
@@ -1419,7 +1368,7 @@ class _DebtFormState extends ConsumerState<DebtForm> {
                 decimal: true,
               ),
               decoration: const InputDecoration(
-                labelText: 'Lãi suất',
+                labelText: 'Lãi suất theo hợp đồng',
                 suffixText: '%/năm',
               ),
               validator: (value) => _basisPoints(value ?? '') == null
@@ -1454,6 +1403,19 @@ class _DebtFormState extends ConsumerState<DebtForm> {
           title: const Text('Thiết lập nâng cao'),
           children: [
             if (scheduled) ...[
+              SelectField<int>(
+                label: 'Ngày trả định kỳ',
+                value: anchor ?? 0,
+                options: [
+                  (0, 'Theo ngày thanh toán đầu tiên'),
+                  for (var day = 1; day <= 31; day++) (day, 'Ngày $day'),
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => anchor = value == 0 ? null : value);
+                  }
+                },
+              ),
               SelectField(
                 label: 'Dư gốc dùng để tính lãi',
                 value: flat,
