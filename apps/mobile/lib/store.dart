@@ -2019,8 +2019,9 @@ class MoneyStore extends GeneratedDatabase {
         final deleted = payload['icon'] == _deletedIcon;
         if (current.isNotEmpty && current.single['icon'] == _deletedIcon) {
           if (deleted &&
-              fields.every((key) => current.single[key] == payload[key]))
+              fields.every((key) => current.single[key] == payload[key])) {
             return;
+          }
           throw StateError('Không thể khôi phục mục đã xóa.');
         }
         if (deleted) {

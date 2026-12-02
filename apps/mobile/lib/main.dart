@@ -986,6 +986,14 @@ IconData kindIcon(AccountKind type) => switch (type) {
   _ => Icons.account_balance_wallet_outlined,
 };
 
+String defaultAccountColor(AccountKind type) => switch (type) {
+  AccountKind.bank => '#2563EB',
+  AccountKind.wallet => '#7C3AED',
+  AccountKind.savings => '#A16207',
+  AccountKind.investment => '#2563EB',
+  _ => '#16805D',
+};
+
 Widget accountMenu(
   BuildContext context,
   WidgetRef ref,
@@ -1059,7 +1067,7 @@ Widget accountMenu(
         }
         if (sheet != null && sheet.mounted) Navigator.pop(sheet);
       } catch (e) {
-        if (context.mounted)
+        if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
@@ -1067,6 +1075,7 @@ Widget accountMenu(
               ),
             ),
           );
+        }
       }
     },
     itemBuilder: (_) => [
@@ -1150,7 +1159,7 @@ class AccountTile extends StatelessWidget {
               ? menu
               : Row(
                   mainAxisSize: MainAxisSize.min,
-                  children: [amount(), if (menu != null) menu!],
+                  children: [amount(), ?menu],
                 ),
         );
       },
@@ -1496,7 +1505,7 @@ Future<void> editAccountDialog(
                           name,
                           type,
                           initial: initial,
-                          color: color,
+                          color: defaultAccountColor(type),
                           details: details,
                         );
                       } else {
@@ -1551,12 +1560,35 @@ Future<void> showAccount(
     context: context,
     useSafeArea: true,
     isScrollControlled: true,
-    builder: (sheet) => FractionallySizedBox(
-      heightFactor: 0.68,
+    showDragHandle: true,
+    builder: (sheet) => ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(sheet).height * 0.82,
+      ),
       child: ListView(
-        padding: const EdgeInsets.all(20),
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
         children: [
-          Center(child: Icon(kindIcon(accountKind), size: 36, color: green)),
+          Row(
+            children: [
+              const SizedBox(width: 48),
+              Expanded(
+                child: Center(
+                  child: Icon(kindIcon(accountKind), size: 36, color: green),
+                ),
+              ),
+              accountMenu(
+                context,
+                ref,
+                workspace,
+                account,
+                sheet: sheet,
+                openingOnly:
+                    entries.length == 1 &&
+                    entries.single['operation'] == 'opening',
+              ),
+            ],
+          ),
           Center(
             child: Text(
               rowName(account),
@@ -1612,16 +1644,6 @@ Future<void> showAccount(
           Wrap(
             spacing: 6,
             children: [
-              accountMenu(
-                context,
-                ref,
-                workspace,
-                account,
-                sheet: sheet,
-                openingOnly:
-                    entries.length == 1 &&
-                    entries.single['operation'] == 'opening',
-              ),
               if (accountKind.isFunding && account['archived'] == 0)
                 OutlinedButton(
                   onPressed: () {
@@ -1642,11 +1664,6 @@ Future<void> showAccount(
                   },
                   child: const Text('Định giá'),
                 ),
-            ],
-          ),
-          Wrap(
-            spacing: 6,
-            children: [
               if (account['archived'] == 0)
                 for (final (operation, label) in switch (accountKind) {
                   AccountKind.payable => [
@@ -2234,10 +2251,11 @@ class _EntryPageState extends ConsumerState<EntryPage> {
                                       categoryType,
                                       label,
                                     );
-                                if (mounted)
+                                if (mounted) {
                                   setState(() => category = label.trim());
+                                }
                               } catch (e) {
-                                if (mounted)
+                                if (context.mounted) {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       content: Text(
@@ -2247,6 +2265,7 @@ class _EntryPageState extends ConsumerState<EntryPage> {
                                       ),
                                     ),
                                   );
+                                }
                               }
                             },
                     ),

@@ -106,7 +106,7 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
                         }
                         if (dialog.mounted) Navigator.pop(dialog);
                       } catch (e) {
-                        if (dialog.mounted)
+                        if (dialog.mounted) {
                           set(() {
                             busy = false;
                             error = e is StateError
@@ -115,6 +115,7 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
                                 ? e.message.toString()
                                 : 'Không thể lưu danh mục.';
                           });
+                        }
                       }
                     },
               child: const Text('Lưu'),
@@ -159,7 +160,7 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
         );
       }
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -167,6 +168,7 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
             ),
           ),
         );
+      }
     }
   }
 
@@ -195,10 +197,11 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
         final book = workspace.books.any((b) => rowId(b) == selectedBook)
             ? selectedBook
             : workspace.books.firstOrNull?['id'] as String?;
-        if (book == null)
+        if (book == null) {
           return const Center(
             child: Text('Tạo nguồn tiền trước khi quản lý danh mục.'),
           );
+        }
         final rows = userCategories(workspace, book, type);
         return ListView(
           padding: const EdgeInsets.all(16),

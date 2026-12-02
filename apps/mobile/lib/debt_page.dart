@@ -1795,7 +1795,9 @@ class DebtObligations extends ConsumerWidget {
       if (snapshot.hasError) {
         return const Text('Không đọc được nghĩa vụ thanh toán.');
       }
-      if (data == null) return const SizedBox.shrink();
+      if (data == null || (data.remaining == 0 && data.overdue == 0)) {
+        return const SizedBox.shrink();
+      }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
