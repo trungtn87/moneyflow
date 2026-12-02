@@ -113,7 +113,7 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
   bool lifecycleBiometric = false, refreshing = false;
   bool background = false;
   DateTime? pausedAt;
-  Timer? idle, refresh;
+  Timer? idle, refresh, cloudPoll;
   StreamSubscription<void>? databaseSubscription;
   StreamSubscription<Uri?>? launcherSubscription;
   Operation? queuedOperation;
@@ -166,6 +166,13 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
         } catch (_) {
           // The widget launcher is optional. The local ledger is already open.
         }
+      }
+      if (cloudConfigured) {
+        cloudPoll = Timer.periodic(const Duration(seconds: 45), (_) {
+          if (!locked && !background && mounted) {
+            unawaited(ref.read(syncProvider).sync());
+          }
+        });
       }
       if (!configured) scheduleRefresh();
     } catch (_) {
@@ -351,6 +358,7 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
     WidgetsBinding.instance.removeObserver(this);
     idle?.cancel();
     refresh?.cancel();
+    cloudPoll?.cancel();
     unawaited(databaseSubscription?.cancel());
     unawaited(launcherSubscription?.cancel());
     controller.dispose();
@@ -754,7 +762,7 @@ class SettingsPage extends ConsumerWidget {
             ),
           ),
           if (cloudConfigured) ...[
-            const SectionLabel('Đồng bộ đám mây'),
+            const SectionLabel('Đồng bộ dữ liệu'),
             const CloudPanel(),
           ],
           const SectionLabel('Sao lưu và nhập xuất'),

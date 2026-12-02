@@ -119,7 +119,7 @@ export function createApp(options: {
   app.notFound(c => c.json({error:'not_found'},404));
   app.get('/health',c => c.json({status:'ok'}));
   app.get('/ready',async c => {
-    return await db(c.env).ready() ? c.json({status:'ready'}) : c.json({status:'unavailable'},503);
+    return await db(c.env).ready() ? c.json({status:'ready',syncProtocol:2}) : c.json({status:'unavailable'},503);
   });
 
   app.use('/v1/*', bodyLimit({maxSize:512_000,onError:c=>c.json({error:'body_too_large'},413)}));

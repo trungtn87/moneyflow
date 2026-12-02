@@ -27,7 +27,10 @@ export function database(execute: Execute): Database {
     return (await execute<{value:T}>(query))[0].value;
   }
   return {
-    ready: () => value<boolean>(sql`select to_regprocedure('moneyflow.authenticate(text)') is not null as value`),
+    ready: () => value<boolean>(sql`select
+      to_regprocedure('moneyflow.authenticate(text)') is not null and
+      to_regprocedure('moneyflow.sync_push_impl(uuid,uuid,jsonb,uuid)') is not null
+      as value`),
     rate: (key,max,width) => value<boolean>(sql`select moneyflow.check_rate(${key},${max},${width}) as value`),
     createSession: (subject,deviceId,name,digest) =>
       value<string>(sql`select moneyflow.create_session(${subject},${deviceId}::uuid,${name},${digest}) as value`),

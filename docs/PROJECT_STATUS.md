@@ -5,7 +5,7 @@
 | 0 · Nền tảng | PASS | Build APK/AAB ARM64, Android offline E2E, API và bảo mật đã PASS. [GitHub Actions](https://github.com/trungtn87/moneyflow/actions/runs/46605235971) |
 | 1 · Sổ cái | PASS | Kịch bản VND 10 nghiệp vụ đạt cả 6 số tổng trên SQLite và PostgreSQL. Kiểm tra thêm số dư, thẻ, hoàn tiền, chia danh mục và đảo bút toán tại kỳ gốc. |
 | 2 · Công nợ | BLOCKED | Dư nợ gốc, nguồn tiền và ledger đối soát. Kiểm thử chia gốc và lãi theo kỳ đã qua. Lịch trả góp theo từng khoản mua thẻ đã kiểm tra ở mức ledger. Cần thử các luồng thẻ và nhắc hạn trên Android. |
-| 3 · Cloud | NGOÀI PHẠM VI | Bản Android cá nhân dùng SQLite và sao lưu bằng file. API và các migration của giai đoạn thử nghiệm được lưu trong repository. |
+| 3 · Cloud | BLOCKED | Worker và Neon QA đã có giao thức 2. Cần OTP thật, đồng bộ và khôi phục trên Android trước khi phát hành production. |
 | 4 · Kế hoạch | BLOCKED | Có ngân sách, mục tiêu, hồ sơ tài sản và định kỳ; kiểm thử retry lịch cuối tháng và replay đạt. Cần nghiệm thu toàn bộ luồng kế hoạch. |
 | 5 · Báo cáo và UX | BLOCKED | Khớp số tổng ledger với dữ liệu 36 tháng trên SQLite. Drill-down, sao lưu, khôi phục và ảnh render Flutter đã qua kiểm thử. Cần đo thao tác nhập nhanh, thao tác file và hiệu năng trên thiết bị. |
 | 6 · Phát hành | BLOCKED | APK và AAB đã ký QA. E2E bản debug đã PASS trên Android AOSP ở chế độ máy bay với số dư 4.500.000 ₫ sau khi ghi chi. Cần nghiệm thu APK ARM64, widget, PIN, sinh trắc học và thông báo trên thiết bị, sau đó dùng khóa upload của Owner khi phát hành. [Kết quả Android](https://github.com/trungtn87/moneyflow/actions/runs/46605235971/job/142496236758) |
@@ -66,3 +66,16 @@ Công nợ có màn hình danh sách, chi tiết, soạn điều khoản và ghi
 | Sao lưu và phục hồi PostgreSQL | PASS · pg_dump và pg_restore trên database tổng hợp |
 | Android thật, yêu cầu/từ chối quyền và thông báo màn hình khóa | NOT TESTED |
 | Luồng OTP và đồng bộ từ hai Android qua Worker QA | NOT TESTED |
+
+
+## P0 · Khôi phục Neon Cloud Sync
+
+| Hạng mục | Kết quả đã quan sát |
+| --- | --- |
+| Nâng SQLite v1 có dữ liệu, sao lưu SQLCipher và push lại sau khi mất phản hồi | PASS · Kiểm thử Flutter với dữ liệu tổng hợp, SQLite trên đĩa và HTTP được mô phỏng |
+| Tải lại sau pull gián đoạn, khôi phục sổ mới và đối soát số tiền, công nợ | PASS · Kiểm thử Flutter với HTTP được mô phỏng |
+| PostgreSQL 17 cục bộ, revision cạnh tranh, retry, cách ly tài khoản, batch Công nợ | PASS · Bộ kiểm thử tích hợp REST và kiểm thử migration trên cơ sở dữ liệu riêng |
+| Migration 005 trên Neon QA hiện có | PASS · Nhánh dự phòng `qa-pre-sync-migration-005`. Trước và sau migration có 46 sự kiện, 28 giao dịch. Role QA gọi được hàm push, bị từ chối quyền đọc ledger và gọi hàm nội bộ. |
+| Worker QA và OTP sai | PASS · `/ready` trả protocol 2, API yêu cầu phiên và từ chối mã OTP sai |
+| Android mới khôi phục từ Neon, OTP email thật, gián đoạn mạng giữa hai thiết bị và cài đè bằng khóa chính thức | NOT TESTED |
+| APK phát hành, kiểm tra bản đang cài và triển khai production | BLOCKED · Chờ nghiệm thu Android, phiên OTP thật và cấu hình ký trong môi trường Owner |

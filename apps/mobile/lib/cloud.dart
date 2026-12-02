@@ -20,7 +20,7 @@ final syncProvider = Provider<SyncService>((ref) {
   return service;
 });
 
-enum SyncState { local, active, done, offline, expired, conflict }
+enum SyncState { local, active, done, offline, failed, expired, conflict }
 
 class SyncStatus {
   const SyncStatus(this.state, {this.last});
@@ -34,15 +34,16 @@ class SyncFailure implements Exception {
 }
 
 class SyncService {
-  SyncService(this.store, {http.Client? client})
-    : client = client ?? http.Client();
+  SyncService(this.store, {http.Client? client, String apiUrl = cloudEndpoint})
+    : client = client ?? http.Client(),
+      endpoint = Uri.parse(apiUrl);
   final MoneyStore store;
   final http.Client client;
   final status = ValueNotifier(const SyncStatus(SyncState.local));
-  final endpoint = Uri.parse(cloudEndpoint);
+  final Uri endpoint;
   Timer? retry;
-  int failures = 0;
-  bool running = false, disposed = false;
+  int failures = 0, _sessionGeneration = 0;
+  bool running = false, disposed = false, signingOut = false;
 
   Future<DataRowMap> _request(
     String verb,
@@ -53,7 +54,9 @@ class SyncService {
   }) async {
     if (endpoint.scheme != 'https' ||
         endpoint.host.isEmpty ||
-        endpoint.userInfo.isNotEmpty) {
+        endpoint.userInfo.isNotEmpty ||
+        endpoint.hasQuery ||
+        endpoint.hasFragment) {
       throw const SyncFailure(503);
     }
     final uri = endpoint.replace(path: path, queryParameters: query);
@@ -71,11 +74,14 @@ class SyncService {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw SyncFailure(response.statusCode);
     }
-    return response.body.isEmpty ? {} : jsonDecode(response.body) as DataRowMap;
+    return response.body.isEmpty
+        ? {}
+        : jsonDecode(utf8.decode(response.bodyBytes)) as DataRowMap;
   }
 
   Future<String?> _linkedToken() async {
-    if (await secureStorage.read(key: 'cloud_endpoint') != cloudEndpoint) {
+    if (await secureStorage.read(key: 'cloud_endpoint') !=
+        endpoint.toString()) {
       return null;
     }
     return secureStorage.read(key: 'cloud_session');
@@ -86,11 +92,23 @@ class SyncService {
     return secureStorage.read(key: 'cloud_email');
   }
 
+  Future<void> _checkProtocol() async {
+    if ((await _request('GET', '/ready'))['syncProtocol'] != 2) {
+      throw const SyncFailure(426);
+    }
+  }
+
   Future<void> requestCode(String email) async {
+    await _checkProtocol();
     await _request('POST', '/v1/auth/code', body: {'email': email});
   }
 
   Future<void> link(String email, String otp, String name) async {
+    await _checkProtocol();
+    final boundEndpoint = await store.setting('cloud_origin');
+    if (boundEndpoint != null && boundEndpoint != endpoint.toString()) {
+      throw StateError('Dữ liệu đang liên kết với máy chủ đồng bộ khác.');
+    }
     var device = await secureStorage.read(key: 'cloud_device');
     if (device == null) {
       device = ids.v4();
@@ -106,24 +124,26 @@ class SyncService {
         'deviceName': name,
       },
     );
-    final cloudUser = await store.setting('cloud_user');
-    if (cloudUser != null && cloudUser != result['userId']) {
+    try {
+      await store.bindCloud(result['userId'] as String, endpoint.toString());
+    } on StateError {
       await _request(
         'DELETE',
         '/v1/devices/$device',
         token: result['token'] as String,
       );
-      throw StateError(
-        'Dữ liệu trên thiết bị đang liên kết với tài khoản khác.',
-      );
+      rethrow;
     }
-    await store.setSetting('cloud_user', result['userId'] as String);
+    await secureStorage.delete(key: 'cloud_session');
+    await secureStorage.write(key: 'cloud_email', value: email);
+    await secureStorage.write(
+      key: 'cloud_endpoint',
+      value: endpoint.toString(),
+    );
     await secureStorage.write(
       key: 'cloud_session',
       value: result['token'] as String,
     );
-    await secureStorage.write(key: 'cloud_email', value: email);
-    await secureStorage.write(key: 'cloud_endpoint', value: cloudEndpoint);
     failures = 0;
     await sync(force: true);
   }
@@ -133,29 +153,36 @@ class SyncService {
   }
 
   Future<void> sync({bool force = false}) async {
-    if (!cloudConfigured ||
+    if (endpoint.host.isEmpty ||
         running ||
+        signingOut ||
         disposed ||
-        (!force && (retry?.isActive ?? false))) {
+        (!force &&
+            ((retry?.isActive ?? false) ||
+                status.value.state == SyncState.expired))) {
       return;
     }
     retry?.cancel();
     running = true;
+    final generation = _sessionGeneration;
+    bool stopped() =>
+        disposed || signingOut || generation != _sessionGeneration;
     String? last;
     try {
       final token = await _linkedToken();
       last = await store.setting('sync_last');
+      if (stopped()) return;
       if (token == null) {
         _status(SyncState.local, last);
         return;
       }
       _status(SyncState.active, last);
+      await _checkProtocol();
+      if (stopped()) return;
       var cursor = await store.setting('sync_cursor') ?? '0';
-      final previous = cursor;
       var conflict = (await conflicts()).isNotEmpty;
-      var sent = false;
       if (!conflict) {
-        for (var batch = 0; batch < 50; batch++) {
+        for (var batch = 0; batch < 50 && !stopped(); batch++) {
           final pending = await store.pending();
           if (pending.isEmpty) break;
           final response = await _request(
@@ -164,6 +191,7 @@ class SyncService {
             token: token,
             body: {'mutations': pending},
           );
+          if (stopped()) return;
           final acks = (response['results'] as List).cast<DataRowMap>();
           if (acks.isEmpty ||
               acks.length > pending.length ||
@@ -175,13 +203,14 @@ class SyncService {
                       'invalid',
                     ].contains(result['status']) ||
                     (result['status'] == 'accepted' &&
-                        result['cursor'] is! String),
+                        (result['cursor'] is! String ||
+                            !RegExp(r'^[1-9][0-9]{0,18}$')
+                                .hasMatch(result['cursor'] as String))),
               )) {
             throw const FormatException('API trả lời đồng bộ không đầy đủ.');
           }
           await store.receiveAcks(pending, acks);
           conflict = acks.any((result) => result['status'] != 'accepted');
-          sent = true;
           if (conflict) break;
           if (acks.length != pending.length) {
             throw const FormatException('Thiếu kết quả ghi.');
@@ -189,13 +218,14 @@ class SyncService {
         }
       }
       var hasMore = true;
-      while (hasMore && !disposed) {
+      while (hasMore && !stopped()) {
         final response = await _request(
           'GET',
           '/v1/sync/pull',
           token: token,
           query: {'cursor': cursor, 'limit': '100'},
         );
+        if (stopped()) return;
         final events = (response['events'] as List).cast<DataRowMap>();
         final next = response['cursor'] as String;
         var expected = BigInt.parse(cursor);
@@ -209,14 +239,12 @@ class SyncService {
         if (next != expected.toString() || (hasMore && events.isEmpty)) {
           throw const FormatException('Cursor không hợp lệ.');
         }
-        if (events.isNotEmpty ||
-            (sent && !hasMore) ||
-            (!hasMore && previous != cursor)) {
+        if (events.isNotEmpty || !hasMore) {
           await store.receiveEvents(events, next, finalPage: !hasMore);
         }
         cursor = next;
       }
-      if (disposed) return;
+      if (stopped()) return;
       conflict = (await conflicts()).isNotEmpty;
       if (conflict) {
         _status(SyncState.conflict, last);
@@ -228,27 +256,30 @@ class SyncService {
         return;
       }
       failures = 0;
-      if (last == null || sent || previous != cursor || force) {
-        last = DateTime.now().toUtc().toIso8601String();
-        await store.setSetting('sync_last', last);
-      }
+      last = DateTime.now().toUtc().toIso8601String();
+      await store.writeSetting('sync_last', last);
       _status(SyncState.done, last);
     } on SyncFailure catch (e) {
+      if (stopped()) return;
       if (e.status == 401) {
         _status(SyncState.expired, last);
       } else {
-        _offline(last, limited: e.status == 429);
+        _retry(last, SyncState.failed, limited: e.status == 429);
       }
+    } on TimeoutException {
+      if (!stopped()) _retry(last, SyncState.offline);
+    } on http.ClientException {
+      if (!stopped()) _retry(last, SyncState.offline);
     } catch (_) {
-      _offline(last);
+      if (!stopped()) _retry(last, SyncState.failed);
     } finally {
       running = false;
     }
   }
 
-  void _offline(String? last, {bool limited = false}) {
-    _status(SyncState.offline, last);
-    if (disposed) return;
+  void _retry(String? last, SyncState state, {bool limited = false}) {
+    if (disposed || signingOut) return;
+    _status(state, last);
     failures++;
     final seconds = limited ? 60 : min(90, 2 * (1 << min(5, failures)));
     retry = Timer(
@@ -271,12 +302,33 @@ class SyncService {
   Future<void> revoke(String target) async {
     final token = await _linkedToken();
     if (token == null) return;
-    await _request('DELETE', '/v1/devices/$target', token: token);
     if (target == await secureStorage.read(key: 'cloud_device')) {
+      await signOut();
+      return;
+    }
+    await _request('DELETE', '/v1/devices/$target', token: token);
+  }
+
+  Future<void> signOut() async {
+    signingOut = true;
+    _sessionGeneration++;
+    retry?.cancel();
+    try {
+      final token = await _linkedToken();
+      final device = await secureStorage.read(key: 'cloud_device');
       await secureStorage.delete(key: 'cloud_session');
       await secureStorage.delete(key: 'cloud_email');
       await secureStorage.delete(key: 'cloud_endpoint');
       _status(SyncState.local, await store.setting('sync_last'));
+      if (token != null && device != null) {
+        try {
+          await _request('DELETE', '/v1/devices/$device', token: token);
+        } on SyncFailure catch (error) {
+          if (error.status != 401) rethrow;
+        }
+      }
+    } finally {
+      signingOut = false;
     }
   }
 
@@ -291,8 +343,9 @@ class SyncService {
 String syncLabel(SyncState state) => switch (state) {
   SyncState.local => 'Chỉ trên thiết bị',
   SyncState.active => 'Đang đồng bộ',
-  SyncState.done => 'Đã đối chiếu với cloud',
-  SyncState.offline => 'Ngoại tuyến · các thay đổi được lưu trên thiết bị',
+  SyncState.done => 'Đã đồng bộ',
+  SyncState.offline => 'Chờ kết nối',
+  SyncState.failed => 'Đồng bộ thất bại',
   SyncState.expired => 'Phiên hết hạn · hãy liên kết lại',
   SyncState.conflict => 'Cần xử lý xung đột',
 };
@@ -349,8 +402,17 @@ class _CloudPanelState extends ConsumerState<CloudPanel> {
             ),
             if (sync.last != null)
               Text(
-                'Xác nhận gần nhất · ${businessDate(DateTime.parse(sync.last!))} ${DateTime.parse(sync.last!).toUtc().add(vietnamOffset).toIso8601String().substring(11, 16)}',
+                'Đồng bộ gần nhất · ${businessDate(DateTime.parse(sync.last!))} ${DateTime.parse(sync.last!).toUtc().add(vietnamOffset).toIso8601String().substring(11, 16)}',
               ),
+            FutureBuilder(
+              future: service.store.pendingCount(),
+              builder: (context, snap) => snap.hasData
+                  ? Text('Thay đổi đang chờ: ${snap.data}')
+                  : const SizedBox.shrink(),
+            ),
+            if (sync.state == SyncState.offline ||
+                sync.state == SyncState.failed)
+              const Text('Dữ liệu đã lưu trên thiết bị. Bạn có thể thử lại.'),
             FutureBuilder(
               future: service.linkedEmail(),
               builder: (context, snap) {
@@ -376,6 +438,12 @@ class _CloudPanelState extends ConsumerState<CloudPanel> {
                                       action(() => _devices(context, service)),
                             child: const Text('Thiết bị'),
                           ),
+                          TextButton(
+                            onPressed: busy
+                                ? null
+                                : () => action(service.signOut),
+                            child: const Text('Đăng xuất'),
+                          ),
                         ],
                       ),
                     ],
@@ -385,6 +453,14 @@ class _CloudPanelState extends ConsumerState<CloudPanel> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const SizedBox(height: 9),
+                    const Text(
+                      'Liên kết tài khoản để tải dữ liệu trên thiết bị lên và khôi phục sổ trên máy mới.',
+                    ),
+                    if (signedIn != null)
+                      TextButton(
+                        onPressed: busy ? null : () => action(service.signOut),
+                        child: const Text('Đăng xuất'),
+                      ),
                     PaddedField(
                       label: 'Email',
                       initial: signedIn ?? email,
@@ -470,7 +546,7 @@ class _CloudPanelState extends ConsumerState<CloudPanel> {
                         ? TextButton(
                             onPressed: () async {
                               Navigator.pop(dialog);
-                              await service.revoke(rowId(device));
+                              await action(() => service.revoke(rowId(device)));
                               if (mounted) setState(() {});
                             },
                             child: const Text('Thu hồi'),

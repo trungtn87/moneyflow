@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:moneyflow/cloud.dart';
 import 'package:moneyflow/device.dart';
 import 'package:moneyflow/finance.dart';
 import 'package:moneyflow/main.dart';
@@ -17,13 +18,28 @@ void main() {
         child: const MaterialApp(home: SettingsPage()),
       ),
     );
-    await tester.scrollUntilVisible(find.text('Khôi phục từ file'), 250);
+    final scrollable = find.byType(Scrollable).first;
+    if (cloudConfigured) {
+      await tester.scrollUntilVisible(
+        find.text('Đồng bộ dữ liệu'),
+        250,
+        scrollable: scrollable,
+      );
+      expect(find.text('Đồng bộ dữ liệu'), findsOneWidget);
+    }
+    await tester.scrollUntilVisible(
+      find.text('Khôi phục từ file'),
+      250,
+      scrollable: scrollable,
+    );
     expect(find.text('Sao lưu mã hóa'), findsOneWidget);
     final restore = tester.widget<TextButton>(
       find.widgetWithText(TextButton, 'Khôi phục từ file'),
     );
     expect(restore.onPressed, isNotNull);
-    expect(find.text('Đồng bộ đám mây'), findsNothing);
+    if (!cloudConfigured) {
+      expect(find.text('Đồng bộ dữ liệu'), findsNothing);
+    }
   });
 
   testWidgets('compact screens refresh the balance after repeated writes', (

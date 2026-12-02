@@ -60,8 +60,13 @@ if [[ -n $previous ]]; then
   fi
 fi
 
+build_args=()
+if [[ -n ${MONEYFLOW_API_URL:-} ]]; then
+  build_args+=(--dart-define="MONEYFLOW_API_URL=$MONEYFLOW_API_URL")
+fi
+
 flutter pub get --enforce-lockfile
-flutter build apk --release --target-platform android-arm64
+flutter build apk --release --target-platform android-arm64 "${build_args[@]}"
 
 verify_certificate "$apk"
 metadata=$("$aapt2" dump badging "$apk")

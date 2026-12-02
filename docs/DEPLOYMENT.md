@@ -36,10 +36,11 @@ bash scripts/build-android-release.sh --first-release
 Các bản cập nhật dùng APK `vn.tnt.moneyflow` đã phân phối gần nhất làm mốc.
 
 ```sh
-bash scripts/build-android-release.sh /đường/dẫn/previous.apk
+MONEYFLOW_API_URL=https://moneyflow-api.trungtn87.workers.dev \
+  bash scripts/build-android-release.sh /đường/dẫn/previous.apk
 ```
 
-Gradle kiểm tra cấu hình ký và fingerprint. Script xác minh chữ ký, applicationId và ABI `arm64-v8a`, đồng thời bắt buộc tăng versionCode khi có APK trước. APK nằm tại `apps/mobile/build/app/outputs/flutter-apk/app-release.apk`. Lưu log chữ ký và SHA-256 APK cùng hồ sơ phát hành.
+Bản cloud thêm quyền Internet qua Android manifest dành cho release và cần một endpoint HTTPS. Bỏ biến endpoint để build bản offline. Gradle kiểm tra cấu hình ký và fingerprint. Script xác minh chữ ký, applicationId và ABI `arm64-v8a`, đồng thời bắt buộc tăng versionCode khi có APK trước. APK nằm tại `apps/mobile/build/app/outputs/flutter-apk/app-release.apk`. Lưu log chữ ký và SHA-256 APK cùng hồ sơ phát hành.
 
 ### Nghiệm thu cài đè
 
@@ -47,9 +48,9 @@ Trên thiết bị thử ARM64, cài APK trước đó và tạo dữ liệu m�
 
 Cài APK đã xác minh bằng `adb install -r app-release.apk`. Mở app, nhập PIN đã có và đối soát các giá trị với bản trước. Kiểm tra widget, đường dẫn ghi nhanh, sinh trắc học nếu đã bật và một thông báo thực sự xuất hiện sau giờ hẹn. Ghi phiên bản Android, phiên bản APK trước/sau và kết quả từng mục. Giữ ứng dụng và dữ liệu khi gặp lỗi cài đặt, sau đó kiểm tra package, signer và versionCode. Thực hiện nghiệm thu trên máy Owner sau khi bài thử dữ liệu tổng hợp đạt.
 
-## Hạ tầng cloud thử nghiệm trước đây
+## Worker và Neon
 
-Phần này lưu cách vận hành hạ tầng thử nghiệm. Bản Android cá nhân dùng SQLite và sao lưu bằng file.
+Môi trường QA dùng [Worker moneyflow-api-qa](https://moneyflow-api-qa.trungtn87.workers.dev/ready) với nhánh Neon `qa-moneyflow-v1`. Chạy nghiệm thu QA trước khi áp dụng migration production. Tạo bản sao dữ liệu PostgreSQL hoặc nhánh dự phòng trước khi chạy migration và lưu mốc phục hồi.
 
 Worker `moneyflow-api` truy cập dự án Neon MoneyFlow vùng Singapore bằng HTTP driver. Endpoint đã triển khai được ghi lại tại [moneyflow-api.trungtn87.workers.dev](https://moneyflow-api.trungtn87.workers.dev/health).
 
@@ -58,7 +59,7 @@ Worker `moneyflow-api` truy cập dự án Neon MoneyFlow vùng Singapore bằng
 3. Tạo role PostgreSQL `moneyflow_runtime` có LOGIN, NOINHERIT, mật khẩu ngẫu nhiên, rồi áp dụng `packages/database/grants.sql`.
 4. Bật Managed Better Auth trên nhánh Neon cần dùng và thêm origin Worker vào trusted domains. Kiểm tra cấp phát SMTP và luồng OTP trước khi cho người dùng liên kết.
 5. Thêm `DATABASE_URL` runtime và `RATE_KEY` bằng secret bindings. Đặt `NEON_AUTH_URL` và `AUTH_ORIGIN` bằng biến Worker. Triển khai bằng `npx wrangler deploy` từ `apps/api`.
-6. Kiểm tra `/health`, `/ready`, phản hồi 401 khi thiếu phiên và bộ kiểm thử tích hợp API.
+6. Kiểm tra `/health`, `/ready` có `syncProtocol: 2`, phản hồi 401 khi thiếu phiên và bộ kiểm thử tích hợp API.
 
 ## Rollback
 

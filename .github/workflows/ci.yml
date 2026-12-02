@@ -36,8 +36,10 @@ jobs:
       - run: bash ../../scripts/cache-sqlcipher-ci.sh x64.linux arm64.android
       - run: dart format --output=none --set-exit-if-changed lib test integration_test
       - run: flutter analyze
-      - run: flutter test
-      - name: Build signed ARM64 QA APK and AAB
+      - run: flutter test --dart-define=MONEYFLOW_API_URL=https://moneyflow-api-qa.trungtn87.workers.dev
+      - name: Build signed ARM64 cloud QA APK and AAB
+        env:
+          MONEYFLOW_API_URL: https://moneyflow-api-qa.trungtn87.workers.dev
         run: |
           export MONEYFLOW_KEYSTORE_FILE="$RUNNER_TEMP/moneyflow-ci.p12"
           export MONEYFLOW_KEYSTORE_PASSWORD="$(openssl rand -hex 24)"
@@ -46,8 +48,8 @@ jobs:
           export MONEYFLOW_KEY_ALIAS=moneyflow-ci
           keytool -genkeypair -keystore "$MONEYFLOW_KEYSTORE_FILE" -storepass:env MONEYFLOW_KEYSTORE_PASSWORD -keypass:env MONEYFLOW_KEY_PASSWORD -alias "$MONEYFLOW_KEY_ALIAS" -dname 'CN=MoneyFlow CI QA' -keyalg RSA -keysize 3072 -validity 3650 -storetype PKCS12
           export MONEYFLOW_RELEASE_CERT_SHA256="$(keytool -exportcert -keystore "$MONEYFLOW_KEYSTORE_FILE" -storepass:env MONEYFLOW_KEYSTORE_PASSWORD -alias "$MONEYFLOW_KEY_ALIAS" | sha256sum | cut -d ' ' -f 1)"
-          flutter build apk --release --target-platform android-arm64
-          flutter build appbundle --release --target-platform android-arm64
+          flutter build apk --release --target-platform android-arm64 --dart-define="MONEYFLOW_API_URL=$MONEYFLOW_API_URL"
+          flutter build appbundle --release --target-platform android-arm64 --dart-define="MONEYFLOW_API_URL=$MONEYFLOW_API_URL"
       - name: Verify QA APK package, ABI, signature, and permissions
         run: |
           tools="$ANDROID_HOME/build-tools/36.0.0"
@@ -57,9 +59,10 @@ jobs:
           grep -Fq "package: name='vn.tnt.moneyflow'" <<< "$metadata"
           grep -Fxq "native-code: 'arm64-v8a'" <<< "$metadata"
           permissions=$("$tools/aapt2" dump permissions "$apk")
-          if grep -Fq 'android.permission.INTERNET' <<< "$permissions"; then
-            exit 1
-          fi
+          grep -Fq 'android.permission.INTERNET' <<< "$permissions"
+          version_code=$(sed -nE 's/^version: .*\+([0-9]+)$/\1/p' pubspec.yaml)
+          test -n "$version_code"
+          grep -Fq "versionCode='$version_code'" <<< "$metadata"
       - uses: actions/upload-artifact@v6
         with:
           name: moneyflow-android-qa

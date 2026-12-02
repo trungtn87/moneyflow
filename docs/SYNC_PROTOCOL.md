@@ -20,3 +20,11 @@ Bản build có `--dart-define=MONEYFLOW_API_URL=https://<worker-qa>` hiển th�
 SQLite ghi ledger, hồ sơ và outbox cùng transaction. Tạo khoản nợ, sửa opening, cập nhật liên kết kỳ thanh toán và tất toán/vay lại dùng `debt_batch`. PostgreSQL ghi cả batch hoặc hoàn tác cả nhóm, kể cả metadata. Một UUID nhóm có một cursor và được thử lại nguyên nội dung. Khi phát hiện xung đột, cả nhóm được giữ trong journal. Có thể chọn dữ liệu cloud rồi mở lại khoản nợ để nhập lại thay đổi từ phiên bản mới. Đồng bộ dừng gửi trong lúc cần giải quyết xung đột.
 
 Backup v1 tiếp nhận nhóm công nợ khi khôi phục bằng bản app hỗ trợ Issue #2. Bản cập nhật vẫn đọc lịch sử v1 cũ. Khi đang có xung đột, backup lấy journal cloud đến cursor đã hiện thực hóa và các thay đổi còn trong outbox để khôi phục đúng dữ liệu đang hiển thị.
+
+
+## Khôi phục đồng bộ P0
+
+- Bản APK offline vẫn ghi đầy đủ mutation có UUID gốc vào outbox trong SQLite. Lần đồng bộ đầu gửi các mutation đó theo thứ tự cũ. Trên package Android mới, khôi phục file mã hóa để đưa cùng UUID vào outbox. Backend dùng UUID và revision để phát hiện retry hoặc xung đột.
+- Trong lúc app mở và đã mở khóa, app tự đồng bộ sau lần ghi, khi trở lại foreground và kiểm tra thay đổi từ máy khác mỗi 45 giây. Lỗi mạng tiếp tục retry theo thời gian chờ tăng dần.
+- SQLite theo dõi cursor đã tải và cursor đã áp dụng. Sau gián đoạn, trang cuối trống vẫn có thể hoàn tất áp dụng dữ liệu đã tải. Số thay đổi chờ bao gồm outbox và xung đột chưa giải quyết.
+- Đăng xuất xóa token trên thiết bị rồi yêu cầu thu hồi phiên ở Worker. Khi mất mạng, phiên server hết hạn theo chính sách 30 ngày hoặc có thể được thu hồi từ mục Thiết bị sau đó. Sổ và liên kết sở hữu cục bộ được giữ để tiếp tục làm việc ngoại tuyến và đăng nhập lại.
