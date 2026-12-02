@@ -2083,16 +2083,12 @@ class _EntryPageState extends ConsumerState<EntryPage> {
               ),
             const SizedBox(height: 12),
             FilledButton.icon(
-              onPressed: saving
-                  ? null
-                  : () => save(false, target, destination),
+              onPressed: saving ? null : () => save(false, target, destination),
               icon: const Icon(Icons.check),
               label: const Text('Lưu giao dịch'),
             ),
             TextButton(
-              onPressed: saving
-                  ? null
-                  : () => save(true, target, destination),
+              onPressed: saving ? null : () => save(true, target, destination),
               child: const Text('Lưu và thêm giao dịch'),
             ),
           ],
