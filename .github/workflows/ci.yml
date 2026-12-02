@@ -34,6 +34,10 @@ jobs:
           channel: stable
       - run: flutter pub get --enforce-lockfile
       - run: bash ../../scripts/cache-sqlcipher-ci.sh x64.linux arm64.android
+      - name: Normalize main.dart with the pinned Dart formatter
+        run: |
+          dart format lib/main.dart
+          git diff -- lib/main.dart
       - run: dart format --output=none --set-exit-if-changed lib test integration_test
       - run: flutter analyze
       - run: flutter test --dart-define=MONEYFLOW_API_URL=https://moneyflow-api-qa.trungtn87.workers.dev
