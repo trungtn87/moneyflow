@@ -12,6 +12,11 @@ BEGIN
     RETURN NEW;
   END IF;
   IF NEW.data->>'icon' = '__deleted__' THEN
+    -- sync_push uses INSERT ... ON CONFLICT UPDATE; the UPDATE trigger
+    -- checks the existing record again before committing.
+    IF TG_OP = 'INSERT' AND EXISTS (SELECT 1 FROM accounts WHERE user_id=NEW.user_id AND id=NEW.id) THEN
+      RETURN NEW;
+    END IF;
     IF TG_OP <> 'UPDATE' OR NEW.data->>'archived' IS DISTINCT FROM '1'
       OR NEW.kind NOT IN ('cash','bank','wallet','savings','investment','custom','asset','income','expense')
       OR (NEW.kind IN ('income','expense') AND NEW.name IN ('Khác','Lãi vay','Lãi cho vay','Phí chuyển tiền','Lãi lỗ bán tài sản'))
