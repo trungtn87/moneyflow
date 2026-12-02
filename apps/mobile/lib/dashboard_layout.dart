@@ -8,12 +8,12 @@ const dashboardSections = {
   'balances': 'Số dư tài sản và công nợ',
   'flow': 'Thu nhập và chi tiêu',
   'accounts': 'Nguồn tiền',
-  'expense': 'Cơ cấu chi tiêu',
   'due': 'Sắp đến hạn',
   'recent': 'Giao dịch gần đây',
+  'expense': 'Cơ cấu chi tiêu',
 };
 final defaultDashboardLayout = [
-  for (final key in dashboardSections.keys) (key, true),
+  for (final key in dashboardSections.keys) (key, key != 'expense'),
 ];
 final dashboardLayoutProvider = FutureProvider<List<(String, bool)>>((
   ref,
