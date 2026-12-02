@@ -2,7 +2,7 @@
 
 ## Android
 
-MoneyFlow hỗ trợ thiết bị Android 7.0 trở lên có ARM64. ApplicationId Android chính thức là `vn.tnt.moneyflow`. Các bản cài đè sau lần phát hành đầu tiên dùng chữ ký và applicationId này. Lưu bản APK phân phối gần nhất cùng versionCode, SHA-256 của APK và SHA-256 chứng thư trong hồ sơ phát hành của Owner. APK QA của CI dùng khóa tạm theo từng lượt chạy.
+MoneyFlow hỗ trợ thiết bị Android 7.0 trở lên có ARM64. ApplicationId Android chính thức là `vn.tnt.moneyflow`. Các bản cài đè sau lần phát hành đầu tiên dùng chữ ký và applicationId này. Lưu bản APK phân phối gần nhất cùng versionCode, SHA-256 của APK và SHA-256 chứng thư trong hồ sơ phát hành của Owner. CI chỉ tạo APK trên main, dùng khóa cố định qua hai GitHub Actions secrets `MONEYFLOW_KEYSTORE_BASE64` và `MONEYFLOW_KEYSTORE_PASSWORD`. Không tạo khóa tạm hay lưu khóa trong Git.
 
 Để build từ mã nguồn, dùng Flutter 3.50.1, Dart 3.14, JDK Temurin 21, SDK 35 và 36, build-tools 36.0.0, CMake 3.22.1 và NDK 28.2.13676358. Local Notifications 22.3.3 hỗ trợ compile SDK 36. Dòng 23 yêu cầu compile SDK 37.
 
@@ -27,7 +27,7 @@ Sau khi cài bản mới, chọn **Khôi phục từ file** trong Cài đặt, m
 3. Chạy `keytool -list -v -keystore /đường/dẫn/keystore -alias moneyflow-release` để ghi SHA-256 chứng thư vào hồ sơ phát hành. Với bản cập nhật, dùng `apksigner verify --verbose --print-certs previous.apk` và `aapt2 dump badging previous.apk` để đối chiếu signer, applicationId và versionCode của APK đã phân phối. Dừng phát hành nếu thiếu khóa hoặc chứng thư lệch hồ sơ. Tăng build number sau dấu `+` của `version` trong `apps/mobile/pubspec.yaml` cho mọi bản cập nhật theo versionCode thực tế của APK đã phân phối, kể cả APK tách ABI.
 4. Nạp `MONEYFLOW_KEYSTORE_FILE`, `MONEYFLOW_KEYSTORE_PASSWORD`, `MONEYFLOW_KEY_ALIAS` và `MONEYFLOW_KEY_PASSWORD` từ môi trường ký của Owner. Script nạp SHA-256 chứng thư chính thức từ `apps/mobile/android/release-signer.sha256` và chuyển cho Gradle qua `MONEYFLOW_RELEASE_CERT_SHA256`. Trỏ `ANDROID_HOME` tới Android SDK. Từ gốc repo, dùng một trong hai lệnh dưới đây.
 
-Bản đầu tiên của `vn.tnt.moneyflow` dùng versionCode `3`.
+Bản đầu tiên dùng chứng thư cố định mới có versionCode `6`. Các APK QA cũ dùng chữ ký khác và không cài đè được; sao lưu dữ liệu trước khi chuyển sang bản này.
 
 ```sh
 bash scripts/build-android-release.sh --first-release

@@ -6,7 +6,7 @@ if [[ $# != 1 || ( $1 != --first-release && ! -f $1 ) ]]; then
   exit 2
 fi
 package_id=vn.tnt.moneyflow
-first_version=3
+first_version=6
 previous=
 if [[ $1 != --first-release ]]; then
   previous=$(realpath "$1")
