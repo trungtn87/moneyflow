@@ -959,6 +959,38 @@ class _DebtFormState extends ConsumerState<DebtForm> {
   String? error;
 
   bool get scheduled => type != AccountKind.card && mode != LoanMode.flexible;
+  bool firstDueManuallySelected = false;
+
+  void suggestFirstDue() {
+    if (widget.account != null || firstDueManuallySelected || !scheduled) {
+      return;
+    }
+    final day = loanDay(start);
+    final suggested = loanDate(anchoredLoanDay(day, months, day.day));
+    firstDue = validBusinessDate(due) &&
+            due.compareTo(start) > 0 &&
+            due.compareTo(suggested) < 0
+        ? due
+        : suggested;
+  }
+
+  String? get scheduleDateError {
+    if (!scheduled) return null;
+    if (!validBusinessDate(due)) return 'Chọn ngày đáo hạn.';
+    if (due.compareTo(start) <= 0) {
+      return 'Ngày đáo hạn phải sau ngày bắt đầu tính lãi.';
+    }
+    if (!validBusinessDate(firstDue)) {
+      return 'Chọn ngày thanh toán đầu tiên.';
+    }
+    if (firstDue.compareTo(start) <= 0) {
+      return 'Ngày thanh toán đầu tiên phải sau ngày bắt đầu tính lãi.';
+    }
+    if (firstDue.compareTo(due) > 0) {
+      return 'Ngày thanh toán đầu tiên không được sau ngày đáo hạn.';
+    }
+    return null;
+  }
 
   @override
   void dispose() {
@@ -1024,6 +1056,8 @@ class _DebtFormState extends ConsumerState<DebtForm> {
     });
     try {
       final store = ref.read(storeProvider);
+      final dateError = scheduleDateError;
+      if (dateError != null) throw ArgumentError(dateError);
       final terms = scheduled ? buildTerms() : null;
       final currentDates = terms?.dueDates();
       final locked = <String, dynamic>{
@@ -1234,7 +1268,12 @@ class _DebtFormState extends ConsumerState<DebtForm> {
                 (type, type.label),
             ],
             onChanged: (value) {
-              if (value != null) setState(() => type = value);
+              if (value != null) {
+                setState(() {
+                  type = value;
+                  suggestFirstDue();
+                });
+              }
             },
           ),
         ],
@@ -1275,34 +1314,53 @@ class _DebtFormState extends ConsumerState<DebtForm> {
             onChanged: widget.extend
                 ? (_) {}
                 : (value) {
-                    if (value != null) setState(() => mode = value);
+                    if (value != null) {
+                      setState(() {
+                        mode = value;
+                        suggestFirstDue();
+                      });
+                    }
                   },
           ),
         if (!widget.extend && (widget.account == null || scheduled))
           _DateField(
             scheduled ? 'Bắt đầu tính lãi' : 'Ngày bắt đầu',
             start,
-            (value) => setState(() => start = value),
+            (value) => setState(() {
+              start = value;
+              suggestFirstDue();
+            }),
           ),
         if (widget.extend) Text('Bắt đầu gia hạn · ${debtDateLabel(start)}'),
         _DateField(
           type == AccountKind.card ? 'Hạn thanh toán sao kê' : 'Ngày đáo hạn',
           due,
-          (value) => setState(() => due = value),
+          (value) => setState(() {
+            due = value;
+            suggestFirstDue();
+          }),
           optional: !scheduled,
         ),
         if (scheduled) ...[
           _DateField(
             'Ngày thanh toán đầu tiên',
             firstDue,
-            (value) => setState(() => firstDue = value),
+            (value) => setState(() {
+              firstDue = value;
+              firstDueManuallySelected = true;
+            }),
           ),
           SelectField(
             label: 'Chu kỳ thanh toán',
             value: months,
             options: const [(1, 'Tháng'), (3, 'Quý'), (12, 'Năm')],
             onChanged: (value) {
-              if (value != null) setState(() => months = value);
+              if (value != null) {
+                setState(() {
+                  months = value;
+                  suggestFirstDue();
+                });
+              }
             },
           ),
           SelectField(
