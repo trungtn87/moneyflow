@@ -11,6 +11,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  format:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v6
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+      - run: flutter pub get --enforce-lockfile
+      - name: Check formatting
+        run: |
+          dart format lib test integration_test
+          git diff -- lib test integration_test
+          git diff --exit-code -- lib test integration_test
   mobile:
     runs-on: ubuntu-latest
     defaults:
