@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 import { cursor, emailRequest, pushRequest, uuid, verifyRequest } from './contracts.ts';
+import { monitorSummary } from './monitor-summary.ts';
 import { type Database, type Session, workerDatabase } from './database.ts';
 
 type Bindings = {
@@ -10,6 +11,9 @@ type Bindings = {
   NEON_AUTH_URL?: string;
   AUTH_ORIGIN?: string;
   RATE_KEY?: string;
+  TNT_MONITOR_TOKEN?: string;
+  TNT_MONITOR_ENVIRONMENT?: string;
+  TNT_MONITOR_COMMIT?: string;
 };
 type Variables = {db:Database,session:Session,requestId:string};
 type AppEnv = {Bindings:Bindings, Variables:Variables};
@@ -94,6 +98,7 @@ export function createApp(options: {
   const log = options.log ?? ((record) => console.log(JSON.stringify(record)));
   const db = options.database ?? ((env) => workerDatabase(env.DATABASE_URL));
   const identity = options.identity ?? neonIdentity;
+  const observe = monitorSummary();
 
   app.use('*', secureHeaders({strictTransportSecurity:'max-age=31536000; includeSubDomains'}));
   app.use('*', async (c,next) => {
@@ -120,6 +125,12 @@ export function createApp(options: {
   app.get('/health',c => c.json({status:'ok'}));
   app.get('/ready',async c => {
     return await db(c.env).ready() ? c.json({status:'ready',syncProtocol:2}) : c.json({status:'unavailable'},503);
+  });
+
+  app.get('/monitor/summary', async c => {
+    const result = await observe(c.env, c.req.header('authorization'), () => db(c.env).ready());
+    if (result.code === 429) c.header('Retry-After', '60');
+    return c.json(result.body, result.code);
   });
 
   app.use('/v1/*', bodyLimit({maxSize:512_000,onError:c=>c.json({error:'body_too_large'},413)}));

@@ -92,3 +92,7 @@ PR #12: thu gọn Tổng quan và Cài đặt, bỏ giao diện nhập/xuất fi
 - Migration PostgreSQL 006 dùng tombstone qua envelope account hiện có, ngăn khôi phục trái phép và ghi giao dịch vào tài khoản đã xóa. Chưa áp dụng trên Neon QA/production.
 - API PostgreSQL và security PASS tại commit b8dd583 (run 46812314377). Dart formatter đã sửa theo output CI; cần xác nhận toàn bộ CI ở HEAD mới, Android thật, OTP/khôi phục dữ liệu trên QA và ký APK trước phát hành.
 - Trạng thái nghiệm thu và phát hành: BLOCKED; không đóng issue khi chưa đạt kiểm thử.
+
+## Nhánh tích hợp TNT.Hub
+
+Phạm vi kiểm thử cục bộ gồm quyền monitoring riêng, readiness và phản hồi khi driver lỗi. Trạng thái production của endpoint chờ merge, cấu hình và xác minh trên Worker.
