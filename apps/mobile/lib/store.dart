@@ -977,13 +977,42 @@ class MoneyStore extends GeneratedDatabase {
     int? amount,
     String? note,
     String? date,
-  }) => change(() => _revise(original, amount: amount, note: note, date: date));
+    String? source,
+  }) => change(
+    () => _revise(
+      original,
+      amount: amount,
+      note: note,
+      date: date,
+      source: source,
+    ),
+  );
+
+  Future<void> _validateExpenseSourceChange(
+    DataRowMap original,
+    String source,
+  ) async {
+    if (source == original['source_id']) return;
+    final input = jsonDecode(original['input'] as String) as DataRowMap;
+    final target = await _account(source);
+    final account = (await rows('SELECT archived FROM accounts WHERE id=?', [
+      source,
+    ])).single;
+    if (original['operation'] != 'expense' ||
+        input['cardPlan'] != null ||
+        target.bookId != original['book_id'] ||
+        !target.kind.isFunding ||
+        account['archived'] != 0) {
+      throw ArgumentError('Nguồn tiền thay thế không hợp lệ.');
+    }
+  }
 
   Future<void> _revise(
     String original, {
     int? amount,
     String? note,
     String? date,
+    String? source,
     bool debtOpening = false,
   }) async {
     final old = (await rows('SELECT * FROM transactions WHERE id=?', [
@@ -993,6 +1022,11 @@ class MoneyStore extends GeneratedDatabase {
         old['reversal_of'] != null ||
         (old['operation'] == 'opening' && !debtOpening)) {
       throw StateError('Giao dịch này đã thay đổi hoặc không thể sửa.');
+    }
+    final nextSource = source ?? old['source_id'] as String;
+    if (source != null) {
+      if (amount == null) throw ArgumentError('Thiếu số tiền thay thế.');
+      await _validateExpenseSourceChange(old, nextSource);
     }
     final oldEntries = await rows(
       'SELECT account_id,debit,credit FROM entries WHERE transaction_id=? ORDER BY line',
@@ -1044,7 +1078,7 @@ class MoneyStore extends GeneratedDatabase {
         await _recordInput(
           Operation.values.byName(old['operation'] as String),
           amount!,
-          old['source_id'] as String,
+          nextSource,
           counterpart: old['counterpart_id'] as String?,
           category: old['category'] as String,
           note: note ?? old['note'] as String,
@@ -1812,6 +1846,9 @@ class MoneyStore extends GeneratedDatabase {
       amount: input['amount'] as int,
       note: desired['note'] as String,
       date: desired['business_date'] as String,
+      source: original['operation'] == 'expense'
+          ? desired['source_id'] as String
+          : null,
     );
     await write(
       "UPDATE conflicts SET resolution='reapplied' WHERE mutation_id=?",
@@ -2122,13 +2159,16 @@ class MoneyStore extends GeneratedDatabase {
         await _replayTransaction(reversal);
         if (replacement != null) {
           if (replacement['book_id'] != original['book_id'] ||
-              replacement['source_id'] != original['source_id'] ||
               replacement['operation'] != original['operation'] ||
               (original['operation'] == 'opening' &&
                   replacement['business_date'] != original['business_date']) ||
               replacement['reversal_of'] != null) {
             throw const FormatException('Giao dịch thay thế không hợp lệ.');
           }
+          await _validateExpenseSourceChange(
+            original,
+            replacement['source_id'] as String,
+          );
           await _replayTransaction(replacement);
         }
         await write(

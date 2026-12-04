@@ -270,3 +270,35 @@ test('catalog tombstones sync to another device and reject resurrection or posti
   assert.equal((await push(a.token,[account(bid,'income','salary')]))[0].status,'invalid');
   assert.equal((await push(a.token,[account(bid,'expense','Salary')]))[0].status,'accepted');
 });
+
+test('expense funding revision restores original source and syncs replacement', async () => {
+  const email='source-'+randomUUID()+'@example.test';
+  const a=await session(email);
+  const b=await session(email);
+  const id=(record:ReturnType<typeof envelope>)=>record.data.id as string;
+  const book=envelope('book',{id:randomUUID(),name:'Source test',created_at:time});
+  const otherBook=envelope('book',{id:randomUUID(),name:'Other book',created_at:time});
+  const bid=id(book);
+  const cash=account(bid,'cash','Cash'), bank=account(bid,'bank','Bank'),
+    expense=account(bid,'expense','Expense'), income=account(bid,'income','Income');
+  const otherCash=account(id(otherBook),'cash','Other cash');
+  const original=post(bid,'expense',95000,id(cash),id(expense),id(cash));
+  const earned=post(bid,'income',100000,id(cash),id(cash),id(income));
+  assert.ok((await push(a.token,[book,otherBook,cash,bank,expense,income,otherCash,original,earned]))
+    .every((row:Doc)=>row.status==='accepted'));
+  const invalid=edit(original,post(bid,'expense',95000,id(otherCash),id(expense),id(otherCash)));
+  assert.equal((await push(a.token,[invalid]))[0].status,'invalid');
+  const invalidIncome=edit(earned,post(bid,'income',100000,id(bank),id(bank),id(income)));
+  assert.equal((await push(a.token,[invalidIncome]))[0].status,'invalid');
+  const replacement=post(bid,'expense',95000,id(bank),id(expense),id(bank));
+  const revision=edit(original,replacement);
+  assert.equal((await push(a.token,[revision]))[0].status,'accepted');
+  const rows=await ownerQuery(`SELECT a.kind,sum(e.debit-e.credit)::text AS amount
+    FROM moneyflow.ledger_entries e JOIN moneyflow.accounts a
+    ON (a.user_id,a.id)=(e.user_id,e.account_id)
+    WHERE e.user_id=$1 GROUP BY a.kind`,[a.userId]);
+  assert.deepEqual(Object.fromEntries(rows.rows.map(({kind,amount})=>[kind,Number(amount)])),
+    {cash:100000,bank:-95000,expense:95000,income:-100000});
+  const pulled=await (await request('/v1/sync/pull','GET',b.token)).json();
+  assert.ok(pulled.events.some((event:Doc)=>JSON.stringify(event).includes(id(replacement))));
+});

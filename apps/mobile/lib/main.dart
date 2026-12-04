@@ -2516,29 +2516,170 @@ Future<void> showTransaction(
   var note = tx['note'] as String;
   var date = tx['business_date'] as String;
   var amount = tx['amount'] as int;
+  var source = tx['source_id'] as String;
   var error = '';
   var busy = false;
+  final accounts = await store.accounts(tx['book_id'] as String);
+  if (!context.mounted) return;
+  final originalSource = accounts.where((a) => rowId(a) == source).firstOrNull;
+  final input = jsonDecode(tx['input'] as String) as DataRowMap;
+  final canChangeSource =
+      active && operation == Operation.expense && input['cardPlan'] == null;
+  final sources = [
+    for (final a in accounts)
+      if (rowId(a) == source || (kind(a).isFunding && a['archived'] == 0))
+        (rowId(a), rowName(a)),
+  ];
   await showDialog<void>(
     context: context,
     builder: (dialog) => StatefulBuilder(
-      builder: (context, set) => AlertDialog(
-        title: Text(operation.label),
+      builder: (sheet, set) => AlertDialog(
+        title: Row(
+          children: [
+            Expanded(child: Text(operation.label)),
+            if (active)
+              PopupMenuButton<String>(
+                tooltip: 'Thao tác khác',
+                enabled: !busy,
+                onSelected: (action) async {
+                  if (action == 'refund' || action == 'copy') {
+                    Navigator.pop(dialog);
+                    if (!context.mounted) return;
+                    if (action == 'refund') {
+                      context.push(
+                        Uri(
+                          path: '/entry',
+                          queryParameters: {
+                            'type': Operation.refund.name,
+                            'source': tx['source_id'] as String,
+                            'category': tx['category'] as String,
+                          },
+                        ).toString(),
+                      );
+                    } else {
+                      context.push('/entry?type=${operation.name}', extra: tx);
+                    }
+                    return;
+                  }
+                  final confirmed = await showDialog<bool>(
+                    context: dialog,
+                    builder: (confirmation) => AlertDialog(
+                      title: const Text('Hủy giao dịch?'),
+                      content: const Text(
+                        'MoneyFlow sẽ ghi bút toán đảo và giữ lịch sử.',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(confirmation, false),
+                          child: const Text('Quay lại'),
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(confirmation, true),
+                          child: const Text('Hủy giao dịch'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (confirmed != true || !dialog.mounted) return;
+                  set(() => busy = true);
+                  try {
+                    await store.revise(rowId(tx));
+                    if (dialog.mounted) Navigator.pop(dialog);
+                  } catch (_) {
+                    if (dialog.mounted) {
+                      set(() {
+                        busy = false;
+                        error = 'Không thể hủy giao dịch.';
+                      });
+                    }
+                  }
+                },
+                itemBuilder: (_) => [
+                  if (operation == Operation.expense)
+                    const PopupMenuItem(
+                      value: 'refund',
+                      child: Text('Hoàn tiền'),
+                    ),
+                  const PopupMenuItem(value: 'copy', child: Text('Sao chép')),
+                  const PopupMenuItem(
+                    value: 'cancel',
+                    child: Text('Hủy giao dịch', style: TextStyle(color: red)),
+                  ),
+                ],
+              ),
+          ],
+        ),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (active) ...[
                 PaddedField(
-                  label: 'Số tiền',
+                  label: 'Số tiền (₫)',
                   initial: '$amount',
                   numeric: true,
-                  signed: true,
+                  signed: operation != Operation.expense,
                   onChanged: (v) => amount = int.tryParse(v) ?? 0,
                 ),
-                PaddedField(
-                  label: 'Ngày ghi sổ (yyyy-MM-dd)',
-                  initial: date,
-                  onChanged: (v) => date = v,
+                if (canChangeSource)
+                  SelectField<String>(
+                    label: 'Nguồn tiền',
+                    options: sources,
+                    value: source,
+                    onChanged: (value) {
+                      if (value != null && !busy) set(() => source = value);
+                    },
+                  )
+                else
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Nguồn tiền'),
+                    subtitle: Text(
+                      originalSource == null
+                          ? 'Không xác định'
+                          : rowName(originalSource),
+                    ),
+                  ),
+                if ((tx['category'] as String).isNotEmpty)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: const Text('Danh mục'),
+                    subtitle: Text(tx['category'] as String),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: OutlinedButton.icon(
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            final initial = DateTime.parse(date);
+                            final selected = await showDatePicker(
+                              context: dialog,
+                              initialDate: initial,
+                              firstDate: DateTime(
+                                initial.year < 1900 ? initial.year : 1900,
+                              ),
+                              lastDate: DateTime(
+                                initial.year > 2100 ? initial.year : 2100,
+                                12,
+                                31,
+                              ),
+                            );
+                            if (selected != null && dialog.mounted) {
+                              set(
+                                () => date = selected
+                                    .toIso8601String()
+                                    .substring(0, 10),
+                              );
+                            }
+                          },
+                    icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                    label: Text(
+                      'Ngày: ${DateFormat('dd/MM/yyyy').format(DateTime.parse(date))}',
+                    ),
+                  ),
                 ),
                 PaddedField(
                   label: 'Ghi chú',
@@ -2548,6 +2689,8 @@ Future<void> showTransaction(
               ] else ...[
                 AmountText(amount),
                 Text(date),
+                if (originalSource != null)
+                  Text('Nguồn tiền: ${rowName(originalSource)}'),
                 Text(note),
                 if (tx['reversal_of'] != null)
                   const Text('Bút toán đảo')
@@ -2561,75 +2704,10 @@ Future<void> showTransaction(
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialog),
+            onPressed: busy ? null : () => Navigator.pop(dialog),
             child: const Text('Đóng'),
           ),
-          if (active) ...[
-            if (operation == Operation.expense)
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(dialog);
-                  context.push(
-                    Uri(
-                      path: '/entry',
-                      queryParameters: {
-                        'type': Operation.refund.name,
-                        'source': tx['source_id'] as String,
-                        'category': tx['category'] as String,
-                      },
-                    ).toString(),
-                  );
-                },
-                child: const Text('Hoàn tiền'),
-              ),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialog);
-                context.push('/entry?type=${operation.name}', extra: tx);
-              },
-              child: const Text('Sao chép'),
-            ),
-            TextButton(
-              onPressed: busy
-                  ? null
-                  : () async {
-                      final confirmed = await showDialog<bool>(
-                        context: dialog,
-                        builder: (confirmation) => AlertDialog(
-                          title: const Text('Hủy giao dịch?'),
-                          content: const Text(
-                            'MoneyFlow sẽ ghi bút toán đảo và giữ lịch sử.',
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () =>
-                                  Navigator.pop(confirmation, false),
-                              child: const Text('Quay lại'),
-                            ),
-                            FilledButton(
-                              onPressed: () =>
-                                  Navigator.pop(confirmation, true),
-                              child: const Text('Hủy giao dịch'),
-                            ),
-                          ],
-                        ),
-                      );
-                      if (confirmed != true || !dialog.mounted) return;
-                      set(() => busy = true);
-                      try {
-                        await store.revise(rowId(tx));
-                        if (dialog.mounted) Navigator.pop(dialog);
-                      } catch (_) {
-                        if (dialog.mounted) {
-                          set(() {
-                            busy = false;
-                            error = 'Không thể hủy giao dịch.';
-                          });
-                        }
-                      }
-                    },
-              child: const Text('Hủy giao dịch'),
-            ),
+          if (active)
             FilledButton(
               onPressed: busy
                   ? null
@@ -2641,20 +2719,20 @@ Future<void> showTransaction(
                           amount: amount,
                           note: note,
                           date: date,
+                          source: canChangeSource ? source : null,
                         );
                         if (dialog.mounted) Navigator.pop(dialog);
                       } catch (_) {
                         if (dialog.mounted) {
                           set(() {
                             busy = false;
-                            error = 'Không thể sửa. Kiểm tra số tiền, ngày và phân bổ.';
+                            error = 'Không thể sửa. Kiểm tra số tiền, nguồn tiền và phân bổ.';
                           });
                         }
                       }
                     },
               child: const Text('Lưu'),
             ),
-          ],
         ],
       ),
     ),
