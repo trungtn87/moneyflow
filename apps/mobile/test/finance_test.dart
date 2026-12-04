@@ -72,56 +72,61 @@ void main() {
     },
   );
 
-  test('expense source correction restores old funds and debits new funds', () async {
-    final cash = await store.addAccount(
-      book,
-      'Tiền mặt',
-      AccountKind.cash,
-      initial: 500000,
-    );
-    final bank = await store.addAccount(
-      book,
-      'Ngân hàng',
-      AccountKind.bank,
-      initial: 300000,
-    );
-    final tx = await store.record(Operation.expense, 95000, cash);
-    await store.addBook('Sổ khác');
-    final otherBook = (await store.books()).firstWhere(
-      (b) => b['id'] != book,
-    );
-    final other = await store.addAccount(
-      otherBook['id'] as String,
-      'Ví khác',
-      AccountKind.cash,
-    );
-    await expectLater(
-      store.revise(tx, amount: 95000, source: other),
-      throwsArgumentError,
-    );
-    await store.revise(tx, amount: 95000, source: bank);
-    final accounts = {
-      for (final a in await store.accounts(book)) a['id'] as String: a['balance'],
-    };
-    expect((accounts[cash], accounts[bank]), (500000, 205000));
-    final summary = FinancialSummary(await store.totals(book: book));
-    expect(summary.expense, 95000);
-    final current = (await store.transactions(book: book)).singleWhere(
-      (t) => t['operation'] == 'expense',
-    );
-    expect(current['source_id'], bank);
-    expect(
-      (await store.transactions(book: book, history: true))
-          .where((t) => t['operation'] == 'expense'),
-      hasLength(3),
-    );
-    expect(
-      await store.rows(
-        'SELECT transaction_id FROM entries GROUP BY transaction_id HAVING SUM(debit-credit)<>0',
-      ),
-      isEmpty,
-    );
-  });
+  test(
+    'expense source correction restores old funds and debits new funds',
+    () async {
+      final cash = await store.addAccount(
+        book,
+        'Tiền mặt',
+        AccountKind.cash,
+        initial: 500000,
+      );
+      final bank = await store.addAccount(
+        book,
+        'Ngân hàng',
+        AccountKind.bank,
+        initial: 300000,
+      );
+      final tx = await store.record(Operation.expense, 95000, cash);
+      await store.addBook('Sổ khác');
+      final otherBook = (await store.books()).firstWhere(
+        (b) => b['id'] != book,
+      );
+      final other = await store.addAccount(
+        otherBook['id'] as String,
+        'Ví khác',
+        AccountKind.cash,
+      );
+      await expectLater(
+        store.revise(tx, amount: 95000, source: other),
+        throwsArgumentError,
+      );
+      await store.revise(tx, amount: 95000, source: bank);
+      final accounts = {
+        for (final a in await store.accounts(book))
+          a['id'] as String: a['balance'],
+      };
+      expect((accounts[cash], accounts[bank]), (500000, 205000));
+      final summary = FinancialSummary(await store.totals(book: book));
+      expect(summary.expense, 95000);
+      final current = (await store.transactions(book: book))
+          .singleWhere((t) => t['operation'] == 'expense');
+      expect(current['source_id'], bank);
+      expect(
+        (await store.transactions(
+          book: book,
+          history: true,
+        )).where((t) => t['operation'] == 'expense'),
+        hasLength(3),
+      );
+      expect(
+        await store.rows(
+          'SELECT transaction_id FROM entries GROUP BY transaction_id HAVING SUM(debit-credit)<>0',
+        ),
+        isEmpty,
+      );
+    },
+  );
 
   test('card purchase and payment charge an expense once', () async {
     final cash = await store.addAccount(
