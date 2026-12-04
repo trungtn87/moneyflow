@@ -130,20 +130,24 @@ void main() {
       final accountsSection = find.byKey(const ValueKey('dashboard-accounts'));
       final accountName = find.descendant(
         of: accountsSection,
-        matching: find.text('Tiền mặt'),
+        matching: find.byType(AccountTile),
       );
       await tester.ensureVisible(accountsSection);
       expect(accountName, findsNothing);
-      await tester.tap(find.descendant(
-        of: accountsSection,
-        matching: find.text('Nguồn tiền'),
-      ));
+      await tester.tap(
+        find.descendant(
+          of: accountsSection,
+          matching: find.text('Nguồn tiền'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(accountName, findsOneWidget);
-      await tester.tap(find.descendant(
-        of: accountsSection,
-        matching: find.text('Nguồn tiền'),
-      ));
+      await tester.tap(
+        find.descendant(
+          of: accountsSection,
+          matching: find.text('Nguồn tiền'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(accountName, findsNothing);
       await tester.tap(find.byTooltip('Ẩn hoặc hiện số tiền'));
