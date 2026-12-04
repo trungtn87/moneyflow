@@ -135,18 +135,12 @@ void main() {
       await tester.ensureVisible(accountsSection);
       expect(accountName, findsNothing);
       await tester.tap(
-        find.descendant(
-          of: accountsSection,
-          matching: find.text('Nguồn tiền'),
-        ),
+        find.descendant(of: accountsSection, matching: find.text('Nguồn tiền')),
       );
       await tester.pumpAndSettle();
       expect(accountName, findsOneWidget);
       await tester.tap(
-        find.descendant(
-          of: accountsSection,
-          matching: find.text('Nguồn tiền'),
-        ),
+        find.descendant(of: accountsSection, matching: find.text('Nguồn tiền')),
       );
       await tester.pumpAndSettle();
       expect(accountName, findsNothing);
