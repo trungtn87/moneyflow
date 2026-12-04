@@ -88,10 +88,10 @@ void main() {
     final tx = await store.record(Operation.expense, 95000, cash);
     await store.addBook('Sổ khác');
     final otherBook = (await store.books()).firstWhere(
-      (b) => rowId(b) != book,
+      (b) => b['id'] != book,
     );
     final other = await store.addAccount(
-      rowId(otherBook),
+      otherBook['id'] as String,
       'Ví khác',
       AccountKind.cash,
     );
@@ -101,7 +101,7 @@ void main() {
     );
     await store.revise(tx, amount: 95000, source: bank);
     final accounts = {
-      for (final a in await store.accounts(book)) rowId(a): a['balance'],
+      for (final a in await store.accounts(book)) a['id'] as String: a['balance'],
     };
     expect((accounts[cash], accounts[bank]), (500000, 205000));
     final summary = FinancialSummary(await store.totals(book: book));
