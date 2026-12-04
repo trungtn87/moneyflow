@@ -7,7 +7,7 @@ import test from 'node:test';
 const require = createRequire(new URL('../apps/api/package.json', import.meta.url));
 const { Client } = require('pg');
 
-test('upgrading a populated v3 PostgreSQL ledger to v6 preserves history and balances', async () => {
+test('upgrading a populated v3 PostgreSQL ledger to v7 preserves history and balances', async () => {
   assert.ok(process.env.TEST_DATABASE_URL, 'A disposable PostgreSQL database is required');
   const client = new Client({ connectionString: process.env.TEST_DATABASE_URL });
   const migration = async (name) => client.query(await readFile(
@@ -57,6 +57,7 @@ test('upgrading a populated v3 PostgreSQL ledger to v6 preserves history and bal
     await migration('004_effective_revision.sql');
     await migration('005_debt_batches.sql');
     await migration('006_account_tombstones.sql');
+    await migration('007_expense_source_revision.sql');
     assert.deepEqual(await balances(), previous);
     const { rows: [effective] } = await client.query(
       'SELECT moneyflow.effective_transaction($1, $2, $3) AS data',
