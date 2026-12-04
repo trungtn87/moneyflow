@@ -287,6 +287,11 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 120)),
       );
       await tester.pumpAndSettle();
+      final heading = find.text('Nghĩa vụ thanh toán tháng này');
+      expect(heading, findsOneWidget);
+      expect(find.text('48.600.000 ₫'), findsNothing);
+      await tester.tap(heading);
+      await tester.pumpAndSettle();
       expect(find.text('48.600.000 ₫'), findsOneWidget);
       container.read(privacyProvider.notifier).toggle();
       await tester.pumpAndSettle();
