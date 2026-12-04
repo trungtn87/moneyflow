@@ -605,6 +605,35 @@ Future<void> createBook(BuildContext context, WidgetRef ref) async {
   if ((await store.books()).isEmpty) await store.addBook('Cá nhân');
 }
 
+class DashboardSection extends StatelessWidget {
+  const DashboardSection({
+    super.key,
+    required this.title,
+    required this.children,
+  });
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Panel(
+      padding: EdgeInsets.zero,
+      child: ExpansionTile(
+        initiallyExpanded: false,
+        title: Text(
+          title,
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.w700, fontSize: 16),
+        ),
+        childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+        children: children,
+      ),
+    ),
+  );
+}
+
 class Dashboard extends ConsumerStatefulWidget {
   const Dashboard({super.key});
   @override
@@ -671,31 +700,29 @@ class _DashboardState extends ConsumerState<Dashboard> {
           if (visible) id,
       ];
       final flowVisible = shown.contains('flow');
-      final expenseVisible = shown.contains('expense');
-      final netIndex = shown.indexOf('net');
-      final balanceIndex = shown.indexOf('balances');
-      final combined = netIndex >= 0 && balanceIndex == netIndex + 1;
+      final sectionTitles = {
+        ...dashboardSections,
+        'flow': 'Thu chi trong tháng',
+      };
       final blocks = <String, List<Widget>>{
         'net': [
-          _NetWorth(summary: summary, showBalances: combined),
+          _NetWorth(summary: summary, showBalances: false),
           const SizedBox(height: 8),
         ],
         'balances': [
-          if (!combined)
-            Panel(
-              child: Column(
-                children: [
-                  _BalanceLine('Tổng tiền đang có', summary.money),
-                  _BalanceLine('Tổng tài sản khác', summary.assets),
-                  _BalanceLine('Tổng khoản phải thu', summary.receivable),
-                  _BalanceLine('Tổng khoản phải trả', summary.liabilities),
-                ],
-              ),
+          Panel(
+            child: Column(
+              children: [
+                _BalanceLine('Tổng tiền đang có', summary.money),
+                _BalanceLine('Tổng tài sản khác', summary.assets),
+                _BalanceLine('Tổng khoản phải thu', summary.receivable),
+                _BalanceLine('Tổng khoản phải trả', summary.liabilities),
+              ],
             ),
-          if (!combined) const SizedBox(height: 8),
+          ),
         ],
         'flow': [
-          SectionLabel('Thu chi trong tháng', action: periodPicker()),
+          Align(alignment: Alignment.centerRight, child: periodPicker()),
           FutureBuilder(
             future: store.totals(
               book: book,
@@ -727,12 +754,11 @@ class _DashboardState extends ConsumerState<Dashboard> {
               );
             },
           ),
-          const SizedBox(height: 12),
         ],
         'accounts': [
-          SectionLabel(
-            'Nguồn tiền',
-            action: TextButton(
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
               onPressed: () => context.go('/accounts'),
               child: const Text('Xem tất cả'),
             ),
@@ -762,14 +788,15 @@ class _DashboardState extends ConsumerState<Dashboard> {
             ),
         ],
         'expense': [
-          const SectionLabel('Cơ cấu chi tiêu'),
+          if (!flowVisible)
+            Align(alignment: Alignment.centerRight, child: periodPicker()),
           ExpenseChart(book: book, period: period),
         ],
         'due': [DebtObligations(workspace: workspace)],
         'recent': [
-          SectionLabel(
-            'Giao dịch gần đây',
-            action: TextButton(
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
               onPressed: () => context.push('/history'),
               child: const Text('Xem tất cả'),
             ),
@@ -797,10 +824,16 @@ class _DashboardState extends ConsumerState<Dashboard> {
         padding: const EdgeInsets.fromLTRB(18, 0, 18, 26),
         children: [
           if (workspace.books.length > 1) BookFilter(workspace.books),
-          if (!flowVisible && expenseVisible)
-            Align(alignment: Alignment.centerRight, child: periodPicker()),
           for (final (id, visible) in layout)
-            if (visible) ...?blocks[id],
+            if (visible)
+              if (id == 'net' || id == 'due')
+                ...?blocks[id]
+              else
+                DashboardSection(
+                  key: ValueKey('dashboard-$id'),
+                  title: sectionTitles[id]!,
+                  children: blocks[id]!,
+                ),
         ],
       );
     },
