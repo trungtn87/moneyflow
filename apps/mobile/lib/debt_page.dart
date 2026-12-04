@@ -1798,10 +1798,10 @@ class DebtObligations extends ConsumerWidget {
       if (data == null || (data.remaining == 0 && data.overdue == 0)) {
         return const SizedBox.shrink();
       }
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      return DashboardSection(
+        key: const ValueKey('dashboard-due'),
+        title: 'Nghĩa vụ thanh toán tháng này',
         children: [
-          const SectionLabel('Nghĩa vụ thanh toán tháng này'),
           Panel(
             child: Column(
               children: [
@@ -1821,7 +1821,6 @@ class DebtObligations extends ConsumerWidget {
               ],
             ),
           ),
-          const SizedBox(height: 12),
         ],
       );
     },
