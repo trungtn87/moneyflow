@@ -2527,8 +2527,7 @@ Future<void> showTransaction(
       active && operation == Operation.expense && input['cardPlan'] == null;
   final sources = [
     for (final a in accounts)
-      if (rowId(a) == source ||
-          (kind(a).isFunding && a['archived'] == 0))
+      if (rowId(a) == source || (kind(a).isFunding && a['archived'] == 0))
         (rowId(a), rowName(a)),
   ];
   await showDialog<void>(
@@ -2597,7 +2596,10 @@ Future<void> showTransaction(
                 },
                 itemBuilder: (_) => [
                   if (operation == Operation.expense)
-                    const PopupMenuItem(value: 'refund', child: Text('Hoàn tiền')),
+                    const PopupMenuItem(
+                      value: 'refund',
+                      child: Text('Hoàn tiền'),
+                    ),
                   const PopupMenuItem(value: 'copy', child: Text('Sao chép')),
                   const PopupMenuItem(
                     value: 'cancel',
@@ -2634,7 +2636,9 @@ Future<void> showTransaction(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Nguồn tiền'),
                     subtitle: Text(
-                      originalSource == null ? 'Không xác định' : rowName(originalSource),
+                      originalSource == null
+                          ? 'Không xác định'
+                          : rowName(originalSource),
                     ),
                   ),
                 if ((tx['category'] as String).isNotEmpty)
@@ -2654,15 +2658,27 @@ Future<void> showTransaction(
                             final selected = await showDatePicker(
                               context: dialog,
                               initialDate: initial,
-                              firstDate: DateTime(initial.year < 1900 ? initial.year : 1900),
-                              lastDate: DateTime(initial.year > 2100 ? initial.year : 2100, 12, 31),
+                              firstDate: DateTime(
+                                initial.year < 1900 ? initial.year : 1900,
+                              ),
+                              lastDate: DateTime(
+                                initial.year > 2100 ? initial.year : 2100,
+                                12,
+                                31,
+                              ),
                             );
                             if (selected != null && dialog.mounted) {
-                              set(() => date = selected.toIso8601String().substring(0, 10));
+                              set(
+                                () => date = selected
+                                    .toIso8601String()
+                                    .substring(0, 10),
+                              );
                             }
                           },
                     icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                    label: Text('Ngày: ${DateFormat('dd/MM/yyyy').format(DateTime.parse(date))}'),
+                    label: Text(
+                      'Ngày: ${DateFormat('dd/MM/yyyy').format(DateTime.parse(date))}',
+                    ),
                   ),
                 ),
                 PaddedField(
