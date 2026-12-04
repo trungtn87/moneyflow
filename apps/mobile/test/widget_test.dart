@@ -127,6 +127,25 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Tổng tài sản ròng'), findsOneWidget);
       expect(find.text('4.500.000 ₫'), findsWidgets);
+      final accountsSection = find.byKey(const ValueKey('dashboard-accounts'));
+      final accountName = find.descendant(
+        of: accountsSection,
+        matching: find.text('Tiền mặt'),
+      );
+      await tester.ensureVisible(accountsSection);
+      expect(accountName, findsNothing);
+      await tester.tap(find.descendant(
+        of: accountsSection,
+        matching: find.text('Nguồn tiền'),
+      ));
+      await tester.pumpAndSettle();
+      expect(accountName, findsOneWidget);
+      await tester.tap(find.descendant(
+        of: accountsSection,
+        matching: find.text('Nguồn tiền'),
+      ));
+      await tester.pumpAndSettle();
+      expect(accountName, findsNothing);
       await tester.tap(find.byTooltip('Ẩn hoặc hiện số tiền'));
       await tester.pumpAndSettle();
       expect(find.text('4.500.000 ₫'), findsNothing);
