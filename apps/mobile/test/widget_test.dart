@@ -129,7 +129,10 @@ void main() {
       expect(find.text('4.500.000 ₫'), findsWidgets);
       final netCard = find.byKey(const ValueKey('dashboard-net'));
       expect(
-        find.descendant(of: netCard, matching: find.text('Thu chi trong tháng')),
+        find.descendant(
+          of: netCard,
+          matching: find.text('Thu chi trong tháng'),
+        ),
         findsOneWidget,
       );
       final accountsSection = find.descendant(
