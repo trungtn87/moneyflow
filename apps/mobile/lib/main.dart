@@ -695,20 +695,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
       );
       final layout =
           ref.watch(dashboardLayoutProvider).value ?? defaultDashboardLayout;
-      final shown = [
-        for (final (id, visible) in layout)
-          if (visible) id,
-      ];
-      final flowVisible = shown.contains('flow');
-      final sectionTitles = {
-        ...dashboardSections,
-        'flow': 'Thu chi trong tháng',
-      };
       final blocks = <String, List<Widget>>{
-        'net': [
-          _NetWorth(summary: summary, showBalances: false),
-          const SizedBox(height: 8),
-        ],
         'balances': [
           Panel(
             child: Column(
@@ -788,8 +775,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
             ),
         ],
         'expense': [
-          if (!flowVisible)
-            Align(alignment: Alignment.centerRight, child: periodPicker()),
+          Align(alignment: Alignment.centerRight, child: periodPicker()),
           ExpenseChart(book: book, period: period),
         ],
         'due': [DebtObligations(workspace: workspace)],
@@ -826,12 +812,40 @@ class _DashboardState extends ConsumerState<Dashboard> {
           if (workspace.books.length > 1) BookFilter(workspace.books),
           for (final (id, visible) in layout)
             if (visible)
-              if (id == 'net' || id == 'due')
+              if (id == 'net')
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Panel(
+                    key: const ValueKey('dashboard-net'),
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        _NetWorth(summary: summary),
+                        for (final (key, title) in const [
+                          ('flow', 'Thu chi trong tháng'),
+                          ('accounts', 'Nguồn tiền'),
+                        ])
+                          ExpansionTile(
+                            key: PageStorageKey('dashboard-$key'),
+                            title: Text(title),
+                            childrenPadding: const EdgeInsets.fromLTRB(
+                              10,
+                              0,
+                              10,
+                              10,
+                            ),
+                            children: blocks[key]!,
+                          ),
+                      ],
+                    ),
+                  ),
+                )
+              else if (id == 'due')
                 ...?blocks[id]
               else
                 DashboardSection(
                   key: ValueKey('dashboard-$id'),
-                  title: sectionTitles[id]!,
+                  title: dashboardSections[id]!,
                   children: blocks[id]!,
                 ),
         ],
@@ -841,9 +855,8 @@ class _DashboardState extends ConsumerState<Dashboard> {
 }
 
 class _NetWorth extends StatelessWidget {
-  const _NetWorth({required this.summary, this.showBalances = false});
+  const _NetWorth({required this.summary});
   final FinancialSummary summary;
-  final bool showBalances;
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(16),
@@ -853,7 +866,7 @@ class _NetWorth extends StatelessWidget {
         end: Alignment.bottomRight,
         colors: [Color(0xff153b43), Color(0xff086b5c)],
       ),
-      borderRadius: BorderRadius.circular(22),
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -904,35 +917,6 @@ class _NetWorth extends StatelessWidget {
             ),
           ],
         ),
-        if (showBalances) ...[
-          const Divider(color: Color(0x55FFFFFF)),
-          for (final (label, value) in [
-            ('Tiền đang có', summary.money),
-            ('Tài sản khác', summary.assets),
-            ('Phải thu', summary.receivable),
-            ('Phải trả', summary.liabilities),
-          ])
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: const TextStyle(color: Color(0xffb8d7c8)),
-                    ),
-                  ),
-                  AmountText(
-                    value,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
       ],
     ),
   );
