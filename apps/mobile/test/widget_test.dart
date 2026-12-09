@@ -127,7 +127,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Tổng tài sản ròng'), findsOneWidget);
       expect(find.text('4.500.000 ₫'), findsWidgets);
-      final accountsSection = find.byKey(const ValueKey('dashboard-accounts'));
+      final netCard = find.byKey(const ValueKey('dashboard-net'));
+      expect(
+        find.descendant(of: netCard, matching: find.text('Thu chi trong tháng')),
+        findsOneWidget,
+      );
+      final accountsSection = find.descendant(
+        of: netCard,
+        matching: find.byKey(const PageStorageKey('dashboard-accounts')),
+      );
       final accountName = find.descendant(
         of: accountsSection,
         matching: find.byType(AccountTile),

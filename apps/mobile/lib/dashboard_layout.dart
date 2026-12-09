@@ -6,8 +6,6 @@ import 'main.dart';
 const dashboardSections = {
   'net': 'Tổng tài sản ròng',
   'balances': 'Số dư tài sản và công nợ',
-  'flow': 'Thu nhập và chi tiêu',
-  'accounts': 'Nguồn tiền',
   'due': 'Sắp đến hạn',
   'recent': 'Giao dịch gần đây',
   'expense': 'Cơ cấu chi tiêu',
