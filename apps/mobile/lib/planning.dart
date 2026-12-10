@@ -157,7 +157,13 @@ class PlanningPage extends ConsumerWidget {
                     }
                   },
                   icon: const Icon(Icons.add),
-                  label: Text(workspace.books.isEmpty ? 'Tạo sổ' : 'Thêm'),
+                  label: Text(
+                    workspace.books.isEmpty
+                        ? 'Tạo sổ'
+                        : area == 'asset'
+                        ? 'Thêm tài sản'
+                        : 'Thêm',
+                  ),
                 ),
               ],
             ),
@@ -170,6 +176,14 @@ class PlanningPage extends ConsumerWidget {
                     editPlan(context, ref, workspace, area, prior: row),
               ),
             if (area == 'asset') ...[
+              if (assets.isNotEmpty) ...[
+                BalanceCover(
+                  label: 'Giá trị tài sản',
+                  amount: FinancialSummary(workspace.totals).assets,
+                  icon: Icons.diamond_outlined,
+                ),
+                const SectionLabel('Danh sách tài sản'),
+              ],
               if (!assets.any((a) => a['archived'] == 0))
                 const Panel(child: Text('Chưa có tài sản.')),
               if (assets.any((a) => a['archived'] == 0))
@@ -346,10 +360,12 @@ class BudgetList extends ConsumerWidget {
                 final cap = item['target'] as int;
                 final (spent, prior) = snap.data ?? (0, 0);
                 final color = spent > cap
-                    ? red
+                    ? Theme.of(context).colorScheme.error
                     : spent * 5 >= cap * 4
-                    ? const Color(0xffa16207)
-                    : green;
+                    ? (Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xffffd28c)
+                          : const Color(0xff885600))
+                    : Theme.of(context).colorScheme.primary;
                 return Panel(
                   child: InkWell(
                     onTap: onTap == null ? null : () => onTap!(item),
@@ -701,7 +717,12 @@ Future<void> editPlan(
                   ),
                 ],
                 if (error != null)
-                  Text(error!, style: const TextStyle(color: red)),
+                  Text(
+                    error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
               ],
             ),
           ),

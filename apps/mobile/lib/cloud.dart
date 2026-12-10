@@ -518,7 +518,10 @@ class _CloudPanelState extends ConsumerState<CloudPanel> {
                 child: const Text('Xem xung đột'),
               ),
             if (error.isNotEmpty)
-              Text(error, style: const TextStyle(color: red)),
+              Text(
+                error,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
           ],
         ),
       ),
@@ -659,7 +662,11 @@ class _ConflictTileState extends State<_ConflictTile> {
               ),
           ],
         ),
-        if (error != null) Text(error!, style: const TextStyle(color: red)),
+        if (error != null)
+          Text(
+            error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
       ],
     );
   }

@@ -75,7 +75,7 @@ class LedgerInsights extends ConsumerWidget {
                         ),
                         lineBarsData: [
                           LineChartBarData(
-                            color: green,
+                            color: Theme.of(context).colorScheme.primary,
                             barWidth: 3,
                             spots: [
                               for (var i = 0; i < values.length; i++)

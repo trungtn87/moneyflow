@@ -140,7 +140,7 @@ void main() {
     await capture('03-ghi-chep');
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Báo cáo').last);
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Báo cáo'));
     await capture('04-bao-cao');
     await tester.tap(find.text('Công nợ').last);
     await capture('05-cong-no');
@@ -148,5 +148,35 @@ void main() {
     await capture('06-chi-tiet-khoan-vay');
     await tester.tap(find.text('Chỉnh sửa').hitTestable());
     await capture('07-chinh-sua-cong-no');
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Tài sản'));
+    await capture('08-tai-san');
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Cài đặt'));
+    await capture('09-cai-dat');
+    await tester.tap(find.text('Quản lý danh mục'));
+    await capture('10-danh-muc');
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(AppShell)),
+    );
+    container.read(themeProvider.notifier).select(ThemeMode.dark);
+    tester.view.physicalSize = const Size(1152, 800);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.text('Tổng quan'),
+      ),
+    );
+    await capture('11-tong-quan-tablet-toi');
   }, skip: directory == null);
 }

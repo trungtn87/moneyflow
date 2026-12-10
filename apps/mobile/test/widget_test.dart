@@ -164,6 +164,55 @@ void main() {
       expect(find.byIcon(Icons.add), findsOneWidget);
     },
   );
+  testWidgets(
+    'reports stays selected when switching between rail and bottom bar in dark mode',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1080, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = MoneyStore.memory();
+      addTearDown(store.close);
+      final container = ProviderContainer(
+        overrides: [storeProvider.overrideWithValue(store)],
+      );
+      addTearDown(container.dispose);
+      container.read(themeProvider.notifier).select(ThemeMode.dark);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MoneyFlow(deviceSecurity: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final rail = find.byType(NavigationRail);
+      expect(tester.widget<NavigationRail>(rail).extended, isTrue);
+      await tester.tap(
+        find.descendant(of: rail, matching: find.text('Báo cáo')),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<NavigationRail>(rail).selectedIndex, 4);
+      expect(Theme.of(tester.element(rail)).brightness, Brightness.dark);
+
+      tester.view.physicalSize = const Size(375, 812);
+      await tester.pumpAndSettle();
+      expect(rail, findsNothing);
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        4,
+      );
+      await tester.tap(find.byTooltip('Tài sản'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tài sản'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        4,
+      );
+    },
+  );
+
   testWidgets('budget uses one book and compares monthly ledger expenses', (
     tester,
   ) async {

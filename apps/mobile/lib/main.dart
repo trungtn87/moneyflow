@@ -11,6 +11,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import 'design.dart';
+export 'design.dart';
+
 import 'device.dart';
 import 'categories.dart';
 import 'debt_page.dart';
@@ -90,8 +93,8 @@ class Workspace {
       details;
 }
 
-const green = Color(0xff087c69);
-const red = Color(0xffc83c47);
+const green = Color(0xff126747);
+const red = Color(0xffab344a);
 final _currency = NumberFormat.decimalPattern('vi_VN');
 String money(int value) => '${_currency.format(value)} ₫';
 AccountKind kind(DataRowMap row) =>
@@ -173,12 +176,12 @@ class _MoneyFlowState extends ConsumerState<MoneyFlow> {
     ThemeData theme(Brightness brightness) {
       final dark = brightness == Brightness.dark;
       final family = widget.fontFamily ?? 'NotoSans';
-      final primary = dark ? const Color(0xff64d8bf) : const Color(0xff087c69);
+      final primary = dark ? const Color(0xff8ce1bb) : const Color(0xff126747);
       final background = dark
-          ? const Color(0xff101820)
-          : const Color(0xfff4f6f8);
-      final surface = dark ? const Color(0xff19252f) : Colors.white;
-      final outline = dark ? const Color(0xff34444f) : const Color(0xffe0e5e9);
+          ? const Color(0xff111e1b)
+          : const Color(0xfff4f5ef);
+      final surface = dark ? const Color(0xff1b2b26) : Colors.white;
+      final outline = dark ? const Color(0xff354a41) : const Color(0xffd8ded3);
       final scheme =
           ColorScheme.fromSeed(
             seedColor: primary,
@@ -187,11 +190,18 @@ class _MoneyFlowState extends ConsumerState<MoneyFlow> {
             primary: primary,
             onPrimary: dark ? const Color(0xff07382f) : Colors.white,
             surface: surface,
-            onSurface: dark ? const Color(0xffedf3f7) : const Color(0xff182b37),
+            onSurface: dark ? const Color(0xffeff6ed) : const Color(0xff192e25),
             onSurfaceVariant: dark
-                ? const Color(0xffb1c0cb)
-                : const Color(0xff526573),
-            outline: outline,
+                ? const Color(0xffb7c9bc)
+                : const Color(0xff536457),
+            outline: dark ? const Color(0xff819588) : const Color(0xff79877a),
+            error: dark ? const Color(0xffffaeb8) : red,
+            primaryContainer: dark
+                ? const Color(0xff244b39)
+                : const Color(0xffdaeddc),
+            onPrimaryContainer: dark
+                ? const Color(0xffbceecd)
+                : const Color(0xff15432e),
             outlineVariant: outline,
           );
       final base = ThemeData(
@@ -208,7 +218,7 @@ class _MoneyFlowState extends ConsumerState<MoneyFlow> {
       );
       final fieldBorder = OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: outline),
+        borderSide: BorderSide(color: scheme.outline),
       );
       return base.copyWith(
         scaffoldBackgroundColor: background,
@@ -248,11 +258,11 @@ class _MoneyFlowState extends ConsumerState<MoneyFlow> {
           backgroundColor: surface,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
-          indicatorColor: primary.withValues(alpha: 0.13),
+          indicatorColor: scheme.primaryContainer,
           labelTextStyle: WidgetStateProperty.resolveWith(
             (states) => TextStyle(
               fontFamily: family,
-              fontSize: 10,
+              fontSize: 11,
               letterSpacing: 0,
               fontWeight: states.contains(WidgetState.selected)
                   ? FontWeight.w700
@@ -265,13 +275,13 @@ class _MoneyFlowState extends ConsumerState<MoneyFlow> {
         ),
         filledButtonTheme: FilledButtonThemeData(
           style: FilledButton.styleFrom(
-            minimumSize: const Size(0, 46),
+            minimumSize: const Size(0, 48),
             shape: buttonShape,
           ),
         ),
         outlinedButtonTheme: OutlinedButtonThemeData(
           style: OutlinedButton.styleFrom(
-            minimumSize: const Size(0, 46),
+            minimumSize: const Size(0, 48),
             shape: buttonShape,
             side: BorderSide(color: outline),
           ),
@@ -290,6 +300,20 @@ class _MoneyFlowState extends ConsumerState<MoneyFlow> {
           ),
           iconColor: scheme.onSurfaceVariant,
         ),
+        expansionTileTheme: ExpansionTileThemeData(
+          shape: const Border(),
+          collapsedShape: const Border(),
+          iconColor: scheme.primary,
+          collapsedIconColor: scheme.onSurfaceVariant,
+        ),
+        chipTheme: base.chipTheme.copyWith(
+          selectedColor: scheme.primaryContainer,
+          backgroundColor: surface,
+          checkmarkColor: scheme.onPrimaryContainer,
+          shape: const StadiumBorder(),
+        ),
+        dialogTheme: DialogThemeData(backgroundColor: surface),
+        bottomSheetTheme: BottomSheetThemeData(backgroundColor: surface),
         switchTheme: SwitchThemeData(
           thumbColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected)
@@ -356,7 +380,9 @@ class AmountText extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => Text(
     ref.watch(privacyProvider) ? '••••••' : money(amount),
-    style: style,
+    style: (style ?? const TextStyle()).copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+    ),
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
   );
@@ -369,85 +395,160 @@ class AppShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    const routes = ['/', '/accounts', '/entry', '/debts', '/planning/asset'];
-    final selection = routes.indexOf(path);
+    const destinations = [
+      (
+        '/',
+        'Tổng quan',
+        Icons.space_dashboard_outlined,
+        Icons.space_dashboard_rounded,
+      ),
+      (
+        '/accounts',
+        'Nguồn tiền',
+        Icons.account_balance_wallet_outlined,
+        Icons.account_balance_wallet_rounded,
+      ),
+      ('/entry', 'Ghi chép', Icons.add_rounded, Icons.add_rounded),
+      ('/debts', 'Công nợ', Icons.handshake_outlined, Icons.handshake_rounded),
+      (
+        '/reports',
+        'Báo cáo',
+        Icons.bar_chart_outlined,
+        Icons.bar_chart_rounded,
+      ),
+    ];
+    final selected = destinations.indexWhere(
+      (d) => d.$1 == path || '${d.$1}/' == path,
+    );
     final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(switch (path) {
-          '/accounts' => 'Nguồn tiền',
-          '/debts' => 'Công nợ',
-          '/reports' => 'Báo cáo',
-          _ => 'MoneyFlow',
-        }),
-        actions: [
-          IconButton(
-            tooltip: 'Ẩn hoặc hiện số tiền',
-            onPressed: ref.read(privacyProvider.notifier).toggle,
-            icon: Icon(
-              ref.watch(privacyProvider)
-                  ? Icons.visibility_off_outlined
-                  : Icons.visibility_outlined,
-            ),
+    void navigate(int index) {
+      final route = destinations[index].$1;
+      if (route == '/entry') {
+        context.push(route);
+      } else {
+        context.go(route);
+      }
+    }
+
+    Widget icon(int index, {bool active = false}) {
+      if (index == 2) {
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: scheme.primary,
+            borderRadius: BorderRadius.circular(12),
           ),
-          IconButton(
-            tooltip: 'Báo cáo',
-            onPressed: () => context.go('/reports'),
-            icon: const Icon(Icons.bar_chart_rounded),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+            child: Icon(Icons.add_rounded, color: scheme.onPrimary),
           ),
-          IconButton(
-            tooltip: 'Cài đặt',
-            onPressed: () => context.push('/settings'),
-            icon: const Icon(Icons.tune_rounded),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: child,
-      bottomNavigationBar: NavigationBar(
-        height: 68,
-        selectedIndex: selection < 0 ? 0 : selection,
-        onDestinationSelected: (index) {
-          if (index == 2 || index == 4) {
-            context.push(routes[index]);
-          } else {
-            context.go(routes[index]);
-          }
-        },
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.space_dashboard_outlined),
-            selectedIcon: Icon(Icons.space_dashboard_rounded),
-            label: 'Tổng quan',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.account_balance_wallet_outlined),
-            selectedIcon: Icon(Icons.account_balance_wallet_rounded),
-            label: 'Nguồn tiền',
-          ),
-          NavigationDestination(
-            icon: Container(
-              width: 50,
-              height: 36,
-              decoration: BoxDecoration(
-                color: scheme.primary,
-                borderRadius: BorderRadius.circular(15),
+        );
+      }
+      return Icon(active ? destinations[index].$4 : destinations[index].$3);
+    }
+
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final wide = bounds.maxWidth >= 720 && bounds.maxHeight >= 480;
+        return Scaffold(
+          appBar: AppBar(
+            titleSpacing: 16,
+            title: path == '/'
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.asset(
+                          'assets/moneyflow.png',
+                          width: 30,
+                          height: 30,
+                          cacheWidth: 96,
+                          excludeFromSemantics: true,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Flexible(
+                        child: Text(
+                          'MoneyFlow',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  )
+                : Text(destinations[selected].$2),
+            actions: [
+              IconButton(
+                tooltip: 'Ẩn hoặc hiện số tiền',
+                onPressed: ref.read(privacyProvider.notifier).toggle,
+                icon: Icon(
+                  ref.watch(privacyProvider)
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                ),
               ),
-              child: Icon(Icons.add_rounded, color: scheme.onPrimary, size: 27),
-            ),
-            label: 'Ghi chép',
+              IconButton(
+                tooltip: 'Tài sản',
+                onPressed: () => context.push('/planning/asset'),
+                icon: const Icon(Icons.diamond_outlined),
+              ),
+              IconButton(
+                tooltip: 'Cài đặt',
+                onPressed: () => context.push('/settings'),
+                icon: const Icon(Icons.tune_rounded),
+              ),
+            ],
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.handshake_outlined),
-            selectedIcon: Icon(Icons.handshake_rounded),
-            label: 'Công nợ',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.diamond_outlined),
-            label: 'Tài sản',
-          ),
-        ],
-      ),
+          body: wide
+              ? Row(
+                  children: [
+                    NavigationRail(
+                      backgroundColor: scheme.surface,
+                      extended: bounds.maxWidth >= 1040,
+                      labelType: bounds.maxWidth >= 1040
+                          ? NavigationRailLabelType.none
+                          : NavigationRailLabelType.all,
+                      selectedIndex: selected,
+                      onDestinationSelected: navigate,
+                      destinations: [
+                        for (var i = 0; i < destinations.length; i++)
+                          NavigationRailDestination(
+                            icon: icon(i),
+                            selectedIcon: icon(i, active: true),
+                            label: Text(destinations[i].$2),
+                          ),
+                      ],
+                    ),
+                    const VerticalDivider(width: 1),
+                    Expanded(child: child),
+                  ],
+                )
+              : child,
+          bottomNavigationBar: wide
+              ? null
+              : Container(
+                  decoration: BoxDecoration(
+                    border: Border(
+                      top: BorderSide(color: scheme.outlineVariant),
+                    ),
+                  ),
+                  child: NavigationBar(
+                    height: 72,
+                    selectedIndex: selected,
+                    onDestinationSelected: navigate,
+                    destinations: [
+                      for (var i = 0; i < destinations.length; i++)
+                        NavigationDestination(
+                          icon: icon(i),
+                          selectedIcon: icon(i, active: true),
+                          tooltip: destinations[i].$2,
+                          label: destinations[i].$2,
+                        ),
+                    ],
+                  ),
+                ),
+        );
+      },
     );
   }
 }
@@ -461,7 +562,7 @@ class WorkspaceView extends ConsumerWidget {
       .watch(workspaceProvider)
       .when(
         skipLoadingOnReload: true,
-        data: (workspace) => builder(context, workspace),
+        data: (workspace) => ReadingPane(child: builder(context, workspace)),
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, _) => Center(
           child: OutlinedButton.icon(
@@ -505,14 +606,17 @@ class SectionLabel extends StatelessWidget {
   final Widget? action;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 14, bottom: 6),
+    padding: const EdgeInsets.only(top: 20, bottom: 8),
     child: Row(
       children: [
         Expanded(
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w700, fontSize: 16),
+          child: Semantics(
+            header: true,
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700, fontSize: 17),
+            ),
           ),
         ),
         ?action,
@@ -610,8 +714,12 @@ class DashboardSection extends StatelessWidget {
     super.key,
     required this.title,
     required this.children,
+    required this.icon,
+    this.subtitle,
   });
 
+  final String? subtitle;
+  final IconData icon;
   final String title;
   final List<Widget> children;
 
@@ -621,6 +729,10 @@ class DashboardSection extends StatelessWidget {
     child: Panel(
       padding: EdgeInsets.zero,
       child: ExpansionTile(
+        leading: LedgerIcon(icon),
+        subtitle: subtitle == null
+            ? null
+            : Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis),
         initiallyExpanded: false,
         title: Text(
           title,
@@ -649,13 +761,32 @@ class _DashboardState extends ConsumerState<Dashboard> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 26),
           children: [
-            Panel(
+            LedgerCover(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Tạo sổ để bắt đầu ghi chép.'),
-                  const SizedBox(height: 10),
+                  const Icon(
+                    Icons.menu_book_rounded,
+                    color: LedgerCover.mint,
+                    size: 30,
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    'Sổ tài chính đầu tiên',
+                    style: Theme.of(context).textTheme.headlineSmall
+                        ?.copyWith(color: Colors.white),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Tạo sổ để bắt đầu ghi chép.',
+                    style: TextStyle(color: LedgerCover.mint),
+                  ),
+                  const SizedBox(height: 20),
                   FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: LedgerCover.mint,
+                      foregroundColor: LedgerCover.ink,
+                    ),
                     onPressed: () => createBook(context, ref),
                     icon: const Icon(Icons.add),
                     label: const Text('Tạo sổ tài chính'),
@@ -695,6 +826,10 @@ class _DashboardState extends ConsumerState<Dashboard> {
       );
       final layout =
           ref.watch(dashboardLayoutProvider).value ?? defaultDashboardLayout;
+      final recent = workspace.transactions
+          .where((tx) => tx['operation'] != 'opening')
+          .take(5)
+          .toList();
       final blocks = <String, List<Widget>>{
         'balances': [
           Panel(
@@ -725,7 +860,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
                       title: 'Thu nhập',
                       amount: current.income,
                       icon: Icons.south_west_rounded,
-                      color: green,
+                      color: Theme.of(context).colorScheme.primary,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -734,7 +869,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
                       title: 'Chi tiêu',
                       amount: current.expense,
                       icon: Icons.north_east_rounded,
-                      color: red,
+                      color: Theme.of(context).colorScheme.error,
                     ),
                   ),
                 ],
@@ -787,21 +922,13 @@ class _DashboardState extends ConsumerState<Dashboard> {
               child: const Text('Xem tất cả'),
             ),
           ),
-          if (workspace.transactions
-              .where((t) => t['operation'] != 'opening')
-              .isEmpty)
+          if (recent.isEmpty)
             const Panel(child: Text('Chưa có giao dịch trong sổ.'))
           else
             Panel(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Column(
-                children: [
-                  for (final tx
-                      in workspace.transactions
-                          .where((t) => t['operation'] != 'opening')
-                          .take(5))
-                    TransactionTile(tx),
-                ],
+                children: [for (final tx in recent) TransactionTile(tx)],
               ),
             ),
         ],
@@ -820,13 +947,22 @@ class _DashboardState extends ConsumerState<Dashboard> {
                     padding: EdgeInsets.zero,
                     child: Column(
                       children: [
-                        _NetWorth(summary: summary),
+                        BalanceCover(
+                          label: 'Tổng tài sản ròng',
+                          amount: summary.netWorth,
+                          icon: Icons.account_balance_wallet_outlined,
+                        ),
                         for (final (key, title) in const [
                           ('flow', 'Thu chi trong tháng'),
                           ('accounts', 'Nguồn tiền'),
                         ])
                           ExpansionTile(
                             key: PageStorageKey('dashboard-$key'),
+                            leading: Icon(
+                              key == 'flow'
+                                  ? Icons.swap_vert_rounded
+                                  : Icons.account_balance_wallet_outlined,
+                            ),
                             title: Text(title),
                             childrenPadding: const EdgeInsets.fromLTRB(
                               10,
@@ -845,6 +981,14 @@ class _DashboardState extends ConsumerState<Dashboard> {
               else
                 DashboardSection(
                   key: ValueKey('dashboard-$id'),
+                  icon: switch (id) {
+                    'balances' => Icons.account_balance_outlined,
+                    'recent' => Icons.receipt_long_outlined,
+                    _ => Icons.donut_large_outlined,
+                  },
+                  subtitle: id == 'recent' && recent.isNotEmpty
+                      ? '${debtDateLabel(recent.first['business_date'] as String)} · ${Operation.values.byName(recent.first['operation'] as String).label}'
+                      : null,
                   title: dashboardSections[id]!,
                   children: blocks[id]!,
                 ),
@@ -854,68 +998,49 @@ class _DashboardState extends ConsumerState<Dashboard> {
   );
 }
 
-class _NetWorth extends StatelessWidget {
-  const _NetWorth({required this.summary});
-  final FinancialSummary summary;
+class BalanceCover extends StatelessWidget {
+  const BalanceCover({
+    super.key,
+    required this.label,
+    required this.amount,
+    required this.icon,
+  });
+  final String label;
+  final int amount;
+  final IconData icon;
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      gradient: const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xff153b43), Color(0xff086b5c)],
-      ),
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-    ),
+  Widget build(BuildContext context) => LedgerCover(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
+            Icon(icon, size: 20, color: LedgerCover.mint),
+            const SizedBox(width: 10),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Tổng tài sản ròng',
-                    style: TextStyle(
-                      color: Color(0xffb8d7c8),
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: AmountText(
-                      summary.netWorth,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 32,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.5,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                color: Color(0x225cddbd),
-                shape: BoxShape.circle,
-              ),
-              child: Padding(
-                padding: EdgeInsets.all(12),
-                child: Icon(
-                  Icons.account_balance_wallet_outlined,
-                  color: Color(0xffb8ead2),
+              child: Text(
+                label,
+                style: const TextStyle(
+                  color: LedgerCover.mint,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 18),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: AmountText(
+            amount,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
+              fontSize: 36,
+              letterSpacing: -1,
+            ),
+          ),
         ),
       ],
     ),
@@ -1147,7 +1272,7 @@ class AccountTile extends StatelessWidget {
       balance,
       style: TextStyle(
         fontWeight: FontWeight.w700,
-        color: balance < 0 ? red : null,
+        color: balance < 0 ? Theme.of(context).colorScheme.error : null,
       ),
     );
     return LayoutBuilder(
@@ -1157,10 +1282,7 @@ class AccountTile extends StatelessWidget {
           contentPadding: const EdgeInsets.symmetric(horizontal: 5),
           dense: true,
           onTap: onTap,
-          leading: CircleAvatar(
-            backgroundColor: tint.withValues(alpha: 0.13),
-            child: Icon(kindIcon(type), color: tint, size: 21),
-          ),
+          leading: LedgerIcon(kindIcon(type), tint: tint),
           title: Text(
             rowName(account),
             maxLines: 1,
@@ -1214,6 +1336,14 @@ class AccountsPage extends ConsumerWidget {
       return ListView(
         padding: const EdgeInsets.fromLTRB(18, 0, 18, 25),
         children: [
+          if (!debts && accounts.isNotEmpty) ...[
+            BalanceCover(
+              label: 'Tổng tiền đang có',
+              amount: FinancialSummary(workspace.totals).money,
+              icon: Icons.account_balance_wallet_outlined,
+            ),
+            const SizedBox(height: 12),
+          ],
           OverflowBar(
             alignment: MainAxisAlignment.spaceBetween,
             spacing: 8,
@@ -1254,9 +1384,11 @@ class AccountsPage extends ConsumerWidget {
                     (a) =>
                         a['archived'] == 0 && (type == null || kind(a) == type),
                   ))
-                    const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: Text('Chưa có mục nào.'),
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        debts ? 'Chưa có công nợ trong nhóm này.' : 'Thêm ví tiền mặt hoặc tài khoản ngân hàng để theo dõi số dư.',
+                      ),
                     ),
                 ],
               ),
@@ -1468,7 +1600,10 @@ Future<void> editAccountDialog(
                   onChanged: (v) => set(() => archived = v),
                 ),
               if (stateError.isNotEmpty)
-                Text(stateError, style: const TextStyle(color: red)),
+                Text(
+                  stateError,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
             ],
           ),
         ),
@@ -2101,37 +2236,44 @@ class _EntryPageState extends ConsumerState<EntryPage> {
           if (frequent.length == 3) break;
         }
         return ListView(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
           children: [
-            Panel(
-              child: TextField(
-                controller: amount,
-                autofocus: true,
-                maxLength: 19,
-                keyboardType: TextInputType.numberWithOptions(
+            TextField(
+              controller: amount,
+              autofocus: true,
+              maxLength: 19,
+              keyboardType: TextInputType.numberWithOptions(
+                signed:
+                    operation == Operation.adjustment ||
+                    operation == Operation.revalue,
+              ),
+              inputFormatters: [
+                _MoneyInput(
                   signed:
                       operation == Operation.adjustment ||
                       operation == Operation.revalue,
                 ),
-                inputFormatters: [
-                  _MoneyInput(
-                    signed:
-                        operation == Operation.adjustment ||
-                        operation == Operation.revalue,
-                  ),
-                ],
-                style: Theme.of(context).textTheme.headlineMedium
-                    ?.copyWith(fontWeight: FontWeight.w800),
-                decoration: const InputDecoration(
-                  labelText: 'Số tiền',
-                  suffixText: '₫',
-                  counterText: '',
-                  border: InputBorder.none,
-                ),
-                onSubmitted: (_) {
-                  if (!saving) unawaited(submit(false));
-                },
+              ],
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: Theme.of(context).colorScheme.primary,
               ),
+              decoration: InputDecoration(
+                fillColor: Theme.of(context).colorScheme.primaryContainer,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 22,
+                ),
+                labelText: 'Số tiền',
+                hintText: '0',
+                suffixText: '₫',
+                counterText: '',
+                floatingLabelBehavior: FloatingLabelBehavior.always,
+              ),
+              onSubmitted: (_) {
+                if (!saving) unawaited(submit(false));
+              },
             ),
             const SizedBox(height: 12),
             if (const [
@@ -2404,7 +2546,10 @@ class _EntryPageState extends ConsumerState<EntryPage> {
             if (error != null)
               Padding(
                 padding: const EdgeInsets.all(8),
-                child: Text(error!, style: const TextStyle(color: red)),
+                child: Text(
+                  error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ),
             const SizedBox(height: 12),
             FilledButton.icon(
@@ -2452,18 +2597,19 @@ class TransactionTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final operation = Operation.values.byName(tx['operation'] as String);
-    final color = operation == Operation.expense ? red : green;
+    final scheme = Theme.of(context).colorScheme;
+    final (icon, color) = switch (operation) {
+      Operation.expense ||
+      Operation.borrowingInterest => (Icons.north_east_rounded, scheme.error),
+      Operation.income ||
+      Operation.refund ||
+      Operation.lendingInterest => (Icons.south_west_rounded, scheme.primary),
+      _ => (Icons.swap_horiz_rounded, scheme.onSurfaceVariant),
+    };
     final note = tx['note'] as String;
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-      leading: CircleAvatar(
-        backgroundColor: color.withValues(alpha: 0.1),
-        child: Icon(
-          operation == Operation.expense ? Icons.north_east : Icons.south_west,
-          size: 17,
-          color: color,
-        ),
-      ),
+      leading: LedgerIcon(icon, tint: color),
       title: Text(
         note.isEmpty
             ? (tx['category'] as String).isEmpty
@@ -2585,9 +2731,14 @@ Future<void> showTransaction(
                       child: Text('Hoàn tiền'),
                     ),
                   const PopupMenuItem(value: 'copy', child: Text('Sao chép')),
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'cancel',
-                    child: Text('Hủy giao dịch', style: TextStyle(color: red)),
+                    child: Text(
+                      'Hủy giao dịch',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -2682,7 +2833,10 @@ Future<void> showTransaction(
                   const Text('Đã sửa hoặc hủy'),
               ],
               if (error.isNotEmpty)
-                Text(error, style: const TextStyle(color: red)),
+                Text(
+                  error,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
             ],
           ),
         ),
@@ -2747,71 +2901,78 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     final store = ref.watch(storeProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Giao dịch')),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(15),
-            child: TextField(
-              decoration: const InputDecoration(
-                labelText: 'Tìm kiếm',
-                prefixIcon: Icon(Icons.search),
+      body: ReadingPane(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(15),
+              child: TextField(
+                decoration: const InputDecoration(
+                  labelText: 'Tìm kiếm',
+                  prefixIcon: Icon(Icons.search),
+                ),
+                onChanged: (text) => setState(() => query = text),
               ),
-              onChanged: (text) => setState(() => query = text),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 15),
-            child: SelectField<Operation>(
-              label: 'Loại giao dịch',
-              value: filter,
-              options: [
-                for (final operation in Operation.values)
-                  (operation, operation.label),
-              ],
-              onChanged: (value) => setState(() => filter = value),
-            ),
-          ),
-          if (widget.report == null)
-            SwitchListTile(
-              title: const Text('Hiện lịch sử chỉnh sửa'),
-              value: history,
-              onChanged: (value) => setState(() => history = value),
-            ),
-          Expanded(
-            child: FutureBuilder(
-              future: store.transactions(
-                book: ref.watch(activeBookProvider),
-                query: query,
-                history: history,
-                category: widget.category,
-                from: widget.from,
-                until: widget.until,
-                report: widget.report,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 15),
+              child: SelectField<Operation>(
+                label: 'Loại giao dịch',
+                value: filter,
+                options: [
+                  for (final operation in Operation.values)
+                    (operation, operation.label),
+                ],
+                onChanged: (value) => setState(() => filter = value),
               ),
-              builder: (context, snap) {
-                if (snap.hasError) {
-                  return const Center(child: Text('Không thể tải giao dịch.'));
-                }
-                if (!snap.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final rows = snap.data!
-                    .where(
-                      (tx) => filter == null || tx['operation'] == filter!.name,
-                    )
-                    .toList();
-                if (rows.isEmpty) {
-                  return const Center(child: Text('Không tìm thấy giao dịch.'));
-                }
-                return ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 15),
-                  itemCount: rows.length,
-                  itemBuilder: (_, index) => TransactionTile(rows[index]),
-                );
-              },
             ),
-          ),
-        ],
+            if (widget.report == null)
+              SwitchListTile(
+                title: const Text('Hiện lịch sử chỉnh sửa'),
+                value: history,
+                onChanged: (value) => setState(() => history = value),
+              ),
+            Expanded(
+              child: FutureBuilder(
+                future: store.transactions(
+                  book: ref.watch(activeBookProvider),
+                  query: query,
+                  history: history,
+                  category: widget.category,
+                  from: widget.from,
+                  until: widget.until,
+                  report: widget.report,
+                ),
+                builder: (context, snap) {
+                  if (snap.hasError) {
+                    return const Center(
+                      child: Text('Không thể tải giao dịch.'),
+                    );
+                  }
+                  if (!snap.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  final rows = snap.data!
+                      .where(
+                        (tx) =>
+                            filter == null || tx['operation'] == filter!.name,
+                      )
+                      .toList();
+                  if (rows.isEmpty) {
+                    return const Center(
+                      child: Text('Không tìm thấy giao dịch.'),
+                    );
+                  }
+                  return ListView.builder(
+                    padding: const EdgeInsets.symmetric(horizontal: 15),
+                    itemCount: rows.length,
+                    itemBuilder: (_, index) => TransactionTile(rows[index]),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -2919,20 +3080,25 @@ class ExpenseChart extends ConsumerWidget {
                 InkWell(
                   onTap: () => drillDown(rows[i].row),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 5),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.circle,
-                          color: i < positives.length
-                              ? chartPalette[i % chartPalette.length]
-                              : Theme.of(context).colorScheme.onSurfaceVariant,
-                          size: 10,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text(rowName(rows[i].row))),
-                        AmountText(rows[i].amount),
-                      ],
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 40),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.circle,
+                            color: i < positives.length
+                                ? chartPalette[i % chartPalette.length]
+                                : Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                            size: 10,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text(rowName(rows[i].row))),
+                          Flexible(child: AmountText(rows[i].amount)),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -3039,79 +3205,150 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
                     : summary.expense;
                 return monthMinimum < lowest ? monthMinimum : lowest;
               });
+              void showMonth(int index, ReportEntries entries) {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => HistoryPage(
+                      from: monthStart(months[index]),
+                      until: nextMonth(months[index]),
+                      report: entries,
+                    ),
+                  ),
+                );
+              }
+
               return Panel(
                 child: Column(
                   children: [
-                    SizedBox(
-                      height: 185,
-                      child: BarChart(
-                        BarChartData(
-                          minY: minimum.toDouble(),
-                          borderData: FlBorderData(show: false),
-                          titlesData: const FlTitlesData(show: false),
-                          barTouchData: BarTouchData(
-                            touchCallback: (event, response) {
-                              final spot = response?.spot;
-                              final index = spot?.touchedBarGroupIndex;
-                              if (event is FlTapUpEvent &&
-                                  spot != null &&
-                                  index != null &&
-                                  index >= 0 &&
-                                  index < months.length) {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => HistoryPage(
-                                      from: monthStart(months[index]),
-                                      until: nextMonth(months[index]),
-                                      report: spot.touchedRodDataIndex == 0
-                                          ? ReportEntries.income
-                                          : ReportEntries.expense,
+                    if (months.length > 1)
+                      SizedBox(
+                        height: 160,
+                        child: BarChart(
+                          BarChartData(
+                            minY: minimum.toDouble(),
+                            borderData: FlBorderData(show: false),
+                            gridData: const FlGridData(drawVerticalLine: false),
+                            titlesData: FlTitlesData(
+                              leftTitles: const AxisTitles(),
+                              rightTitles: const AxisTitles(),
+                              topTitles: const AxisTitles(),
+                              bottomTitles: AxisTitles(
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  reservedSize: 24,
+                                  interval: 1,
+                                  getTitlesWidget: (value, meta) {
+                                    final index = value.toInt();
+                                    if (index < 0 || index >= months.length) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    return Text(
+                                      months[index].substring(5),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                            barTouchData: BarTouchData(
+                              touchCallback: (event, response) {
+                                final spot = response?.spot;
+                                final index = spot?.touchedBarGroupIndex;
+                                if (event is FlTapUpEvent &&
+                                    spot != null &&
+                                    index != null &&
+                                    index >= 0 &&
+                                    index < months.length) {
+                                  showMonth(
+                                    index,
+                                    spot.touchedRodDataIndex == 0
+                                        ? ReportEntries.income
+                                        : ReportEntries.expense,
+                                  );
+                                }
+                              },
+                            ),
+                            barGroups: [
+                              for (var i = 0; i < sums.length; i++)
+                                BarChartGroupData(
+                                  x: i,
+                                  barRods: [
+                                    BarChartRodData(
+                                      toY: sums[i].income.toDouble(),
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .primary,
+                                      width: 12,
+                                    ),
+                                    BarChartRodData(
+                                      toY: sums[i].expense.toDouble(),
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .error,
+                                      width: 12,
+                                    ),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                    for (var i = 0; i < months.length; i++) ...[
+                      if (months.length > 1) const Divider(height: 16),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Tháng ${months[i].substring(5)}/${months[i].substring(0, 4)}',
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                      ),
+                      for (final (label, entries, value, color, icon) in [
+                        (
+                          'Thu nhập',
+                          ReportEntries.income,
+                          sums[i].income,
+                          Theme.of(context).colorScheme.primary,
+                          Icons.south_west_rounded,
+                        ),
+                        (
+                          'Chi tiêu',
+                          ReportEntries.expense,
+                          sums[i].expense,
+                          Theme.of(context).colorScheme.error,
+                          Icons.north_east_rounded,
+                        ),
+                      ])
+                        InkWell(
+                          onTap: () => showMonth(i, entries),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: Row(
+                              children: [
+                                Icon(icon, size: 16, color: color),
+                                const SizedBox(width: 6),
+                                Expanded(child: Text(label)),
+                                Expanded(
+                                  flex: 2,
+                                  child: Align(
+                                    alignment: Alignment.centerRight,
+                                    child: AmountText(
+                                      value,
+                                      style: TextStyle(
+                                        color: color,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                   ),
-                                );
-                              }
-                            },
+                                ),
+                                const Icon(Icons.chevron_right, size: 16),
+                              ],
+                            ),
                           ),
-                          barGroups: [
-                            for (var i = 0; i < sums.length; i++)
-                              BarChartGroupData(
-                                x: i,
-                                barRods: [
-                                  BarChartRodData(
-                                    toY: sums[i].income.toDouble(),
-                                    color: green,
-                                    width: 12,
-                                  ),
-                                  BarChartRodData(
-                                    toY: sums[i].expense.toDouble(),
-                                    color: red,
-                                    width: 12,
-                                  ),
-                                ],
-                              ),
-                          ],
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 9),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: const [
-                        Icon(Icons.circle, size: 9, color: green),
-                        Text('  Thu nhập    '),
-                        Icon(Icons.circle, size: 9, color: red),
-                        Text('  Chi tiêu'),
-                      ],
-                    ),
-                    for (var i = 0; i < months.length; i++)
-                      ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(months[i]),
-                        trailing: Text(
-                          '${money(sums[i].income)}  /  ${money(sums[i].expense)}',
-                        ),
-                      ),
+                    ],
                   ],
                 ),
               );
