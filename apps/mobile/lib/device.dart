@@ -350,47 +350,49 @@ class _DeviceGateState extends ConsumerState<DeviceGate>
           Scaffold(
             body: SafeArea(
               child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 360),
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Icon(Icons.lock_outline, color: green, size: 42),
-                        const SizedBox(height: 17),
-                        Text(
-                          'Mở khóa MoneyFlow',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.headlineSmall,
-                        ),
-                        const SizedBox(height: 17),
-                        TextField(
-                          controller: controller,
-                          obscureText: true,
-                          keyboardType: TextInputType.number,
-                          maxLength: 12,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                          decoration: InputDecoration(
-                            labelText: 'PIN',
-                            errorText: error.isEmpty ? null : error,
+                child: SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 360),
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Center(child: LedgerIcon(Icons.lock_outline)),
+                          const SizedBox(height: 17),
+                          Text(
+                            'Mở khóa MoneyFlow',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.headlineSmall,
                           ),
-                          onSubmitted: (_) => unlockPin(),
-                        ),
-                        FilledButton(
-                          onPressed: busy ? null : unlockPin,
-                          child: const Text('Mở khóa'),
-                        ),
-                        if (biometric)
-                          TextButton.icon(
-                            onPressed: busy ? null : unlockBiometric,
-                            icon: const Icon(Icons.fingerprint),
-                            label: const Text('Dùng sinh trắc học'),
+                          const SizedBox(height: 17),
+                          TextField(
+                            controller: controller,
+                            obscureText: true,
+                            keyboardType: TextInputType.number,
+                            maxLength: 12,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            decoration: InputDecoration(
+                              labelText: 'PIN',
+                              errorText: error.isEmpty ? null : error,
+                            ),
+                            onSubmitted: (_) => unlockPin(),
                           ),
-                      ],
+                          FilledButton(
+                            onPressed: busy ? null : unlockPin,
+                            child: const Text('Mở khóa'),
+                          ),
+                          if (biometric)
+                            TextButton.icon(
+                              onPressed: busy ? null : unlockBiometric,
+                              icon: const Icon(Icons.fingerprint),
+                              label: const Text('Dùng sinh trắc học'),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -566,137 +568,141 @@ class SettingsPage extends ConsumerWidget {
     ref.watch(refreshProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Cài đặt')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
-        children: [
-          if (cloudConfigured) ...[
-            const SectionLabel('Đồng bộ dữ liệu'),
-            const CloudPanel(),
-            const SizedBox(height: 10),
-          ],
-          Panel(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.category_outlined),
-              title: const Text('Quản lý danh mục'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const CategoriesPage()),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Panel(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              leading: const Icon(Icons.palette_outlined),
-              title: const Text('Giao diện'),
-              children: [
-                SelectField<ThemeMode>(
-                  label: 'Chế độ hiển thị',
-                  value: ref.watch(themeProvider),
-                  options: const [
-                    (ThemeMode.system, 'Theo hệ thống'),
-                    (ThemeMode.light, 'Sáng'),
-                    (ThemeMode.dark, 'Tối'),
-                  ],
-                  onChanged: (mode) {
-                    if (mode == null) return;
-                    ref.read(themeProvider.notifier).select(mode);
-                    unawaited(store.setSetting('theme', mode.name));
-                  },
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.space_dashboard_outlined),
-                  title: const Text('Tùy chỉnh tổng quan'),
-                  onTap: () => configureDashboard(context, ref),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          Panel(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              leading: const Icon(Icons.shield_outlined),
-              title: const Text('Bảo mật thiết bị'),
-              children: [
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Thiết lập hoặc đổi PIN'),
-                  leading: const Icon(Icons.lock_outline),
-                  onTap: () => _configurePin(context, store),
-                ),
-                _ToggleSetting(
-                  store: store,
-                  label: 'Mở khóa bằng sinh trắc học',
-                  keyName: 'biometric',
-                  beforeEnable: () async =>
-                      await PinStore().configured() &&
-                      await LocalAuthentication().getAvailableBiometrics().then(
-                        (items) => items.isNotEmpty,
-                      ),
-                ),
-                FutureBuilder(
-                  future: store.setting('lock_minutes'),
-                  builder: (context, snap) => SelectField<String>(
-                    label: 'Khóa sau khi không sử dụng',
-                    value: snap.data ?? '5',
-                    options: const [
-                      ('1', '1 phút'),
-                      ('5', '5 phút'),
-                      ('15', '15 phút'),
-                      ('30', '30 phút'),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) {
-                        unawaited(store.setSetting('lock_minutes', v));
-                      }
-                    },
+      body: ReadingPane(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
+          children: [
+            if (cloudConfigured) ...[
+              const SectionLabel('Đồng bộ dữ liệu'),
+              const CloudPanel(),
+              const SizedBox(height: 10),
+            ],
+            Panel(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const LedgerIcon(Icons.category_outlined),
+                title: const Text('Quản lý danh mục'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const CategoriesPage(),
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Panel(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              leading: const Icon(Icons.notifications_outlined),
-              title: const Text('Nhắc hạn công nợ'),
-              children: [
-                _ToggleSetting(
-                  store: store,
-                  label: 'Nhắc trước hạn',
-                  keyName: 'notifications',
-                  beforeEnable: () async {
-                    final allowed = await requestNotificationPermission();
-                    if (!allowed && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Chưa có quyền thông báo. Cho phép trong cài đặt thiết bị để nhận nhắc lịch.',
+            const SizedBox(height: 8),
+            Panel(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                leading: const LedgerIcon(Icons.palette_outlined),
+                title: const Text('Giao diện'),
+                children: [
+                  SelectField<ThemeMode>(
+                    label: 'Chế độ hiển thị',
+                    value: ref.watch(themeProvider),
+                    options: const [
+                      (ThemeMode.system, 'Theo hệ thống'),
+                      (ThemeMode.light, 'Sáng'),
+                      (ThemeMode.dark, 'Tối'),
+                    ],
+                    onChanged: (mode) {
+                      if (mode == null) return;
+                      ref.read(themeProvider.notifier).select(mode);
+                      unawaited(store.setSetting('theme', mode.name));
+                    },
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.space_dashboard_outlined),
+                    title: const Text('Tùy chỉnh tổng quan'),
+                    onTap: () => configureDashboard(context, ref),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Panel(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                leading: const LedgerIcon(Icons.shield_outlined),
+                title: const Text('Bảo mật thiết bị'),
+                children: [
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Thiết lập hoặc đổi PIN'),
+                    leading: const Icon(Icons.lock_outline),
+                    onTap: () => _configurePin(context, store),
+                  ),
+                  _ToggleSetting(
+                    store: store,
+                    label: 'Mở khóa bằng sinh trắc học',
+                    keyName: 'biometric',
+                    beforeEnable: () async =>
+                        await PinStore().configured() &&
+                        await LocalAuthentication()
+                            .getAvailableBiometrics()
+                            .then((items) => items.isNotEmpty),
+                  ),
+                  FutureBuilder(
+                    future: store.setting('lock_minutes'),
+                    builder: (context, snap) => SelectField<String>(
+                      label: 'Khóa sau khi không sử dụng',
+                      value: snap.data ?? '5',
+                      options: const [
+                        ('1', '1 phút'),
+                        ('5', '5 phút'),
+                        ('15', '15 phút'),
+                        ('30', '30 phút'),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) {
+                          unawaited(store.setSetting('lock_minutes', v));
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Panel(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                leading: const LedgerIcon(Icons.notifications_outlined),
+                title: const Text('Nhắc hạn công nợ'),
+                children: [
+                  _ToggleSetting(
+                    store: store,
+                    label: 'Nhắc trước hạn',
+                    keyName: 'notifications',
+                    beforeEnable: () async {
+                      final allowed = await requestNotificationPermission();
+                      if (!allowed && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Chưa có quyền thông báo. Cho phép trong cài đặt thiết bị để nhận nhắc lịch.',
+                            ),
                           ),
-                        ),
-                      );
-                    }
-                    return allowed;
-                  },
-                ),
-                _ToggleSetting(
-                  store: store,
-                  label: 'Hiện chi tiết trong thông báo',
-                  keyName: 'notify_show',
-                ),
-              ],
+                        );
+                      }
+                      return allowed;
+                    },
+                  ),
+                  _ToggleSetting(
+                    store: store,
+                    label: 'Hiện chi tiết trong thông báo',
+                    keyName: 'notify_show',
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -771,7 +777,10 @@ Future<void> _configurePin(BuildContext context, MoneyStore store) async {
                   ),
                 ),
               if (error.isNotEmpty)
-                Text(error, style: const TextStyle(color: red)),
+                Text(
+                  error,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
             ],
           ),
         ),

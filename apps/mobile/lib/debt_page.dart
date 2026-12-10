@@ -248,9 +248,38 @@ class DebtsPage extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _DebtTotal('Tổng phải trả', payable, red),
-                    const Divider(),
-                    _DebtTotal('Tổng phải thu', receivable, green),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final payableTotal = _DebtTotal(
+                          'Tổng phải trả',
+                          payable,
+                          Theme.of(context).colorScheme.error,
+                        );
+                        final receivableTotal = _DebtTotal(
+                          'Tổng phải thu',
+                          receivable,
+                          Theme.of(context).colorScheme.primary,
+                        );
+                        if (constraints.maxWidth < 420 ||
+                            MediaQuery.textScalerOf(context).scale(16) > 20) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              payableTotal,
+                              const Divider(height: 24),
+                              receivableTotal,
+                            ],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            Expanded(child: payableTotal),
+                            const SizedBox(width: 18),
+                            Expanded(child: receivableTotal),
+                          ],
+                        );
+                      },
+                    ),
                     if (snapshot.hasData)
                       Padding(
                         padding: const EdgeInsets.only(top: 12),
@@ -284,11 +313,13 @@ class DebtsPage extends ConsumerWidget {
                   for (final row in accounts.where((row) => kind(row) == type))
                     ListTile(
                       contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                      leading: Icon(
+                      leading: LedgerIcon(
                         type == AccountKind.card
                             ? Icons.credit_card
                             : Icons.account_balance_outlined,
-                        color: type.isCredit ? red : green,
+                        tint: type.isCredit
+                            ? Theme.of(context).colorScheme.error
+                            : Theme.of(context).colorScheme.primary,
                       ),
                       title: Text(rowName(row)),
                       subtitle: Text(
@@ -305,7 +336,9 @@ class DebtsPage extends ConsumerWidget {
                         _balance(row),
                         style: TextStyle(
                           fontWeight: FontWeight.w800,
-                          color: type.isCredit ? red : green,
+                          color: type.isCredit
+                              ? Theme.of(context).colorScheme.error
+                              : Theme.of(context).colorScheme.primary,
                         ),
                       ),
                       onTap: () => openDebt(context, rowId(row)),
@@ -455,7 +488,9 @@ class _DebtDetailState extends ConsumerState<DebtDetail> {
                       _DebtTotal(
                         'Dư nợ hiện tại',
                         balance,
-                        type.isCredit ? red : green,
+                        type.isCredit
+                            ? Theme.of(context).colorScheme.error
+                            : Theme.of(context).colorScheme.primary,
                       ),
                       const SizedBox(height: 8),
                       _MoneyLine('Gốc ban đầu', data.opening),
@@ -653,7 +688,9 @@ class _DebtDetailState extends ConsumerState<DebtDetail> {
                             ? Icons.event_busy_outlined
                             : Icons.event_available_outlined,
                         size: 20,
-                        color: period.overdue(today) ? red : green,
+                        color: period.overdue(today)
+                            ? Theme.of(context).colorScheme.error
+                            : Theme.of(context).colorScheme.primary,
                       ),
                       title: Text(debtDateLabel(period.due)),
                       subtitle: _MoneyLine(
@@ -868,8 +905,7 @@ class _DebtEditor extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(title)),
-    body: SafeArea(
-      top: false,
+    body: ReadingPane(
       child: Column(
         children: [
           Expanded(
@@ -1800,6 +1836,7 @@ class DebtObligations extends ConsumerWidget {
       }
       return DashboardSection(
         key: const ValueKey('dashboard-due'),
+        icon: Icons.event_note_outlined,
         title: 'Nghĩa vụ thanh toán tháng này',
         children: [
           Panel(

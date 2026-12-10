@@ -77,7 +77,12 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
                   ],
                 ),
                 if (error != null)
-                  Text(error!, style: const TextStyle(color: red)),
+                  Text(
+                    error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -174,7 +179,7 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
 
   Widget tile(DataRowMap row, String book) => ListTile(
     dense: true,
-    leading: Icon(categoryIcon(row['icon'] as String?)),
+    leading: LedgerIcon(categoryIcon(row['icon'] as String?)),
     title: Text(rowName(row)),
     trailing: PopupMenuButton<String>(
       onSelected: (action) => perform(row, action, book),
@@ -228,13 +233,22 @@ class _CategoriesPageState extends ConsumerState<CategoriesPage> {
                   ),
               ],
             ),
-            const ListTile(
-              leading: Icon(Icons.label_outline),
-              title: Text('Khác'),
-              subtitle: Text('Mặc định'),
+            const SizedBox(height: 12),
+            Panel(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Column(
+                children: [
+                  const ListTile(
+                    leading: LedgerIcon(Icons.label_outline),
+                    title: Text('Khác'),
+                    subtitle: Text('Mặc định'),
+                  ),
+                  for (final row in rows.where((r) => r['archived'] == 0))
+                    tile(row, book),
+                ],
+              ),
             ),
-            for (final row in rows.where((r) => r['archived'] == 0))
-              tile(row, book),
+            const SizedBox(height: 12),
             if (rows.any((r) => r['archived'] == 1))
               ExpansionTile(
                 title: const Text('Đã ẩn'),

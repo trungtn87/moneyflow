@@ -84,6 +84,7 @@ flutter:
 
   assets:
     - assets/fonts/OFL.txt
+    - assets/moneyflow.png
   fonts:
     - family: NotoSans
       fonts:
